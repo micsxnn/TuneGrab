@@ -1,20 +1,19 @@
-## v0.22.31
+## v0.23.0
 
-### Cara de Android 15
+### Central de Downloads com cara de Android 15
 
-- **Barras transparentes de verdade**: o app passou a desenhar de ponta a ponta — a barra de status e a de navegação ficam transparentes e o conteúdo passa por baixo delas, como nos apps feitos para o Android 15. A barra de abas desce até o pé da tela e o player ganhou o modo imersivo de verdade.
-- **Funciona no Android 11 (e desde o 7)**: o mesmo visual e o mesmo comportamento valem nas versões antigas — no Android 11, por exemplo, as barras transparentes e os espaços seguros funcionam igualzinho ao 15.
-- **Teclado civilizado**: quem segura o espaço agora é o app — o teclado levanta a tela em vez de cobrir o campo que você está digitando.
+- **Componentes Material 3 novos**: a Central de Downloads foi reescrita com os componentes do Android 15 — cards com cantos arredondados, botões tonais e feedback mais fluido. O visual dourado e a fonte Poppins continuam os mesmos.
+- **Mesmos controles de sempre**: pausar, continuar, cancelar, reproduzir, compartilhar, apagar e copiar detalhes do erro seguem funcionando exatamente como antes. Os filtros Músicas/Vídeos e o botão de limpar finalizados também.
+- **Visual mais limpo**: os downloads em andamento mostram o progresso e a velocidade; os concluídos ficam verdes; os erros continuam copiáveis para ajudar no diagnóstico.
 
-### Correções
+### Base para a nova interface
 
-- **Busca corrigida**: a busca usa primeiro o NewPipeExtractor, como no NewPipe e no YTDLnis, e usa o yt-dlp apenas como reserva. Uma resposta vazia também aciona a reserva.
-- **Resultados do yt-dlp corrigidos**: o formato JSON retornado pela busca agora é interpretado corretamente, incluindo título, canal, duração, thumbnail e URL canônica.
-- **Carregamento visível**: o indicador de progresso aparece durante toda a consulta e a mensagem “Nenhum resultado” só aparece depois que a busca termina.
+- Tema dourado compartilhado com as próximas telas em Compose.
+- targetSdk 35 (Android 15), mantendo o edge-to-edge e o comportamento do Android 7 ao 15.
 
 ### Continua igual
 
-- O download direto pelo resultado continua usando o seletor de formato e o fluxo seguro já existente.
+- Download de músicas/vídeos, player, letras e busca seguem os mesmos fluxos seguros.
 - A assinatura e a verificação dos APKs continuam iguais às versões anteriores.
 
 Baixe somente pelo repositório oficial.
