@@ -1,0 +1,438 @@
+package com.tunegrab.app.ui
+
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.documentfile.provider.DocumentFile
+import com.tunegrab.app.BuildConfig
+import com.tunegrab.app.FormatPrefs
+import com.tunegrab.app.MainActivity
+import com.tunegrab.app.OnboardingActivity
+import com.tunegrab.app.R
+import com.tunegrab.app.YtCookies
+import com.tunegrab.app.download.SaveLocation
+import com.tunegrab.app.playback.PlaybackService
+import com.tunegrab.app.theme.GoldTheme
+import com.tunegrab.app.update.UpdateChecker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val P_DOWNLOADS = 0
+private const val P_AUDIO = 1
+private const val P_VIDEO = 2
+private const val P_PLAYER = 3
+private const val P_YOUTUBE = 4
+private const val P_HELP = 5
+private const val P_UPDATE = 6
+private const val P_ABOUT = 7
+
+/**
+ * Configurações em Compose: lista de pastas + página de cada assunto.
+ * Escolher é tocar e salva na hora, igual ao comportamento original.
+ */
+@Composable
+fun SettingsScreen(onOpenTab: (Int) -> Unit) {
+    val context = LocalContext.current
+    var page by remember { mutableStateOf<Int?>(null) }
+
+    if (page == null) {
+        SettingsRoot(onOpen = { page = it })
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            DetailHeader(
+                title = stringResource(
+                    when (page) {
+                        P_DOWNLOADS -> R.string.set_cat_downloads
+                        P_AUDIO -> R.string.set_cat_audio
+                        P_VIDEO -> R.string.set_cat_video
+                        P_PLAYER -> R.string.set_cat_player
+                        P_YOUTUBE -> R.string.set_cat_youtube
+                        P_HELP -> R.string.set_cat_help
+                        P_UPDATE -> R.string.set_cat_update
+                        else -> R.string.set_cat_about
+                    }
+                ),
+                onBack = { page = null }
+            )
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp)
+            ) {
+                when (page) {
+                    P_DOWNLOADS -> PageDownloads()
+                    P_AUDIO -> PageAudio()
+                    P_VIDEO -> PageVideo()
+                    P_PLAYER -> PagePlayer()
+                    P_YOUTUBE -> PageYoutube(onOpenTab = onOpenTab)
+                    P_HELP -> PageHelp()
+                    P_UPDATE -> PageUpdate(onOpenTab = onOpenTab)
+                    else -> PageAbout()
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+// P3
+
+@Composable
+private fun DetailHeader(title: String, onBack: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                painterResource(R.drawable.ic_back),
+                contentDescription = stringResource(R.string.cancel),
+                tint = GoldTheme.OnBackground
+            )
+        }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            color = GoldTheme.OnBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun SettingsRoot(onOpen: (Int) -> Unit) {
+    LazyColumn(
+        Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+            Text(
+                stringResource(R.string.nav_settings),
+                style = MaterialTheme.typography.titleLarge,
+                color = GoldTheme.OnBackground,
+                modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 8.dp)
+            )
+        }
+        item { CatRow(R.drawable.ic_folder, R.string.set_cat_downloads, R.string.set_sub_cat_downloads) { onOpen(P_DOWNLOADS) } }
+        item { CatRow(R.drawable.ic_music_note, R.string.set_cat_audio, R.string.set_sub_cat_audio) { onOpen(P_AUDIO) } }
+        item { CatRow(R.drawable.ic_movie, R.string.set_cat_video, R.string.set_sub_cat_video) { onOpen(P_VIDEO) } }
+        item { CatRow(R.drawable.ic_equalizer, R.string.set_cat_player, R.string.set_sub_cat_player) { onOpen(P_PLAYER) } }
+        item { AutoplayRow() }
+        item { CatRow(R.drawable.ic_youtube, R.string.set_cat_youtube, R.string.set_sub_account_off) { onOpen(P_YOUTUBE) } }
+        item { CatRow(R.drawable.ic_help, R.string.set_cat_help, R.string.set_sub_cat_help) { onOpen(P_HELP) } }
+        item { CatRow(R.drawable.ic_update, R.string.set_cat_update, R.string.set_sub_cat_update) { onOpen(P_UPDATE) } }
+        item { CatRow(R.drawable.ic_info, R.string.set_cat_about, R.string.set_sub_cat_about) { onOpen(P_ABOUT) } }
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+@Composable
+private fun CatRow(iconRes: Int, titleRes: Int, subRes: Int, onClick: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = GoldTheme.Surface),
+        shape = RoundedCornerShape(14.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+    ) {
+        Row(
+            Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painterResource(iconRes),
+                contentDescription = null,
+                tint = GoldTheme.Primary,
+                modifier = Modifier.size(24.dp)
+            )
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp)
+            ) {
+                Text(
+                    stringResource(titleRes),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = GoldTheme.OnBackground
+                )
+                Text(
+                    stringResource(subRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = GoldTheme.OnSurfaceVariant
+                )
+            }
+            Icon(
+                painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = GoldTheme.OnSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+// P4
+
+@Composable
+private fun AutoplayRow() {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(FormatPrefs.autoplayDefault(context)) }
+    var help by remember { mutableStateOf(false) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = GoldTheme.Surface),
+        shape = RoundedCornerShape(14.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { on = !on }
+    ) {
+        Row(
+            Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_repeat),
+                contentDescription = null,
+                tint = GoldTheme.Primary,
+                modifier = Modifier.size(24.dp)
+            )
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp)
+            ) {
+                Text(
+                    stringResource(R.string.set_row_autoplay),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = GoldTheme.OnBackground
+                )
+                Text(
+                    stringResource(R.string.set_sub_autoplay),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = GoldTheme.OnSurfaceVariant
+                )
+            }
+            IconButton(onClick = { help = true }, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    painterResource(R.drawable.ic_help),
+                    contentDescription = stringResource(R.string.set_autoplay_help),
+                    tint = GoldTheme.OnSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Switch(
+                checked = on,
+                onCheckedChange = {
+                    on = it
+                    FormatPrefs.setAutoplayDefault(context, it)
+                    PlaybackService.autoplayOverride = null
+                }
+            )
+        }
+    }
+
+    if (help) {
+        HelpDialog(
+            title = R.string.set_autoplay_help_title,
+            message = R.string.set_autoplay_help_msg,
+            ok = R.string.set_autoplay_help_ok,
+            onDismiss = { help = false }
+        )
+    }
+}
+// P5
+
+@Composable
+private fun SectionTitle(textRes: Int) {
+    Text(
+        stringResource(textRes),
+        style = MaterialTheme.typography.titleSmall,
+        color = GoldTheme.OnBackground,
+        modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 6.dp)
+    )
+}
+
+@Composable
+private fun OptionRow(titleRes: Int, subRes: Int, checked: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(titleRes),
+                style = MaterialTheme.typography.bodyLarge,
+                color = GoldTheme.OnBackground
+            )
+            Text(
+                stringResource(subRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = GoldTheme.OnSurfaceVariant
+            )
+        }
+        RadioButton(selected = checked, onClick = onClick)
+    }
+}
+
+@Composable
+private fun SwitchRow(titleRes: Int, subRes: Int, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable { onChecked(!checked) }
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(titleRes),
+                style = MaterialTheme.typography.bodyLarge,
+                color = GoldTheme.OnBackground
+            )
+            Text(
+                stringResource(subRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = GoldTheme.OnSurfaceVariant
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onChecked)
+    }
+}
+
+@Composable
+private fun HelpDialog(title: Int, message: Int, ok: Int, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(title)) },
+        text = { Text(stringResource(message)) },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(ok)) }
+        }
+    )
+}
+// P6
+
+@Composable
+private fun PageDownloads() {
+    val context = LocalContext.current
+    var custom by remember { mutableStateOf(SaveLocation.customTree(context) != null) }
+    var folderLabel by remember { mutableStateOf(SaveLocation.label(context)) }
+
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        } catch (t: Throwable) {
+            // alguns provedores não dão permissão persistente — segue mesmo assim
+        }
+        SaveLocation.setCustomTree(context, uri)
+        val name = try {
+            DocumentFile.fromTreeUri(context, uri)?.name
+        } catch (t: Throwable) {
+            null
+        }
+        folderLabel = name
+        custom = true
+    }
+
+    Column(Modifier.padding(horizontal = 4.dp)) {
+        SectionTitle(R.string.settings_folder)
+        Text(
+            if (custom) {
+                stringResource(
+                    R.string.settings_folder_custom,
+                    folderLabel ?: stringResource(R.string.lib_folder_unknown)
+                )
+            } else {
+                stringResource(R.string.settings_folder_default)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = GoldTheme.OnSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+        FilledTonalButton(onClick = { picker.launch(null) }) {
+            Text(stringResource(R.string.settings_folder_change))
+        }
+        if (custom) {
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = {
+                SaveLocation.setCustomTree(context, null)
+                custom = false
+                folderLabel = null
+            }) {
+                Text(stringResource(R.string.settings_reset_folder))
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        var metered by remember { mutableStateOf(FormatPrefs.meteredWarningOn(context)) }
+        SwitchRow(
+            titleRes = R.string.set_row_metered,
+            subRes = R.string.set_sub_metered,
+            checked = metered,
+            onChecked = {
+                metered = it
+                FormatPrefs.setMeteredWarningOn(context, it)
+            }
+        )
+    }
+}
+// P7
+
+
+
