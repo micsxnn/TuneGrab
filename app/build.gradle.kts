@@ -10,16 +10,16 @@ plugins {
 android {
     namespace = "com.tunegrab.app"
     // 34 → 37 (v0.22.16): o Backdrop 2.x e o Compose BOM 2026.06.01 do
-    // LastWave exigem APIs novas. targetSdk continua 34 — comportamento
-    // do app em runtime não muda.
-    compileSdk = 37
+        // LastWave exigem APIs novas.
+        compileSdk = 37
 
     defaultConfig {
         applicationId = "com.tunegrab.app"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 102
-        versionName = "0.22.29"
+        // v0.23.0: UI em Compose M3 (Android 15) + edge-to-edge/predictive back.
+        targetSdk = 35
+        versionCode = 105
+        versionName = "0.23.0"
 
         // ABIs do motor yt-dlp embutido (python + ffmpeg são nativos).
         // x86/x86_64 ficam de fora para o APK não dobrar de tamanho —
@@ -173,7 +173,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.1")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
     implementation("androidx.navigation:navigation-compose:2.7.7")
     debugImplementation("androidx.compose.ui:ui-tooling")
