@@ -10,16 +10,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.lifecycleScope
 import com.tunegrab.app.MainActivity
-import com.tunegrab.app.R
 import com.tunegrab.app.theme.TuneGrabTheme
 
-/** Favoritos: casca que hospeda [FavoritesScreen]. */
+/**
+ * Aba Favoritos: casca que hospeda [FavoritesScreen].
+ *
+ * Recarrega SEMPRE que a aba volta a aparecer (onResume sobe o [refreshKey]):
+ * quem apagou no player ou salvou e voltou encontra a lista do jeito que ela
+ * está agora.
+ */
 class FavoritesFragment : Fragment() {
 
-    /** Bump em onResume para a lista recarregar (favorito pode ter mudado
-     *  no player enquanto esta aba estava em segundo plano). */
     private var refreshKey by mutableIntStateOf(0)
 
     override fun onCreateView(
@@ -31,8 +33,8 @@ class FavoritesFragment : Fragment() {
             TuneGrabTheme {
                 key(refreshKey) {
                     FavoritesScreen(
-                        onGoHome = { (activity as? MainActivity)?.openTab(R.id.navHome) },
-                        scope = viewLifecycleOwner.lifecycleScope
+                        onPlayRemote = { url -> (activity as? MainActivity)?.openPlayFor(url) },
+                        onDownloadRemote = { url -> (activity as? MainActivity)?.openDownloadFor(url) }
                     )
                 }
             }

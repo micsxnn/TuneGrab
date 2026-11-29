@@ -2,6 +2,7 @@ package com.tunegrab.app.ui
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,77 +38,76 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.tunegrab.app.FavoriteItem
 import com.tunegrab.app.FavoritesStore
 import com.tunegrab.app.PlayerActivity
 import com.tunegrab.app.R
 import com.tunegrab.app.theme.GoldTheme
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/**
+ * Aba Favoritos em Compose: músicas guardadas com o coração.
+ * Favorito remoto (link do YouTube) volta pro fluxo do Início e pode ser
+ * baixado de novo; favorito local (content:// ou file://) toca direto.
+ */
 @Composable
 fun FavoritesScreen(
-    onGoHome: () -> Unit,
-    scope: CoroutineScope
+    onPlayRemote: (String) -> Unit,
+    onDownloadRemote: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var items by remember { mutableStateOf<List<FavoriteItem>>(emptyList()) }
+    var items by remember { mutableStateOf<List<FavoritesStore.Fav>>(emptyList()) }
+
     LaunchedEffect(Unit) {
-        items = withContext(Dispatchers.IO) { FavoritesStore.list(context) }
+        items = withContext(Dispatchers.IO) { FavoritesStore.all(context) }
     }
 
-    if (items.isEmpty()) {
-        Column(
-            Modifier.fillMaxSize().padding(32.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, top = 16.dp, end = 12.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                Modifier.size(96.dp).background(GoldTheme.PrimaryContainer, RoundedCornerShape(48.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_heart),
-                    contentDescription = null,
-                    tint = GoldTheme.OnPrimaryContainer,
-                    modifier = Modifier.size(44.dp)
-                )
-            }
-            Spacer(Modifier.height(20.dp))
             Text(
-                stringResource(R.string.fav_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = GoldTheme.OnBackground
+                stringResource(R.string.fav_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = GoldTheme.OnBackground,
+                modifier = Modifier.weight(1f)
             )
-            Spacer(Modifier.height(18.dp))
-            FilledTonalButton(onClick = onGoHome) {
-                Text(stringResource(R.string.dl_empty_cta))
+            if (items.isNotEmpty()) {
+                Text(
+                    if (items.size == 1) stringResource(R.string.fav_count_one)
+                    else stringResource(R.string.fav_count_many, items.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = GoldTheme.OnSurfaceVariant
+                )
             }
         }
-    } else {
-        Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, top = 16.dp, end = 12.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    stringResource(R.string.fav_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = GoldTheme.OnBackground
-                )
-            }
+
+        if (items.isEmpty()) {
+            EmptyFavorites(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(32.dp)
+            )
+        } else {
             LazyColumn(
-                Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(items, key = { it.uri.toString() }) { item ->
+                items(items, key = { it.url }) { fav ->
                     FavoriteCard(
-                        item = item,
-                        onPlay = { playFavorite(context, item) },
+                        fav = fav,
+                        onOpen = {
+                            if (isLocal(fav)) playLocal(context, fav) else onPlayRemote(fav.url)
+                        },
+                        onDownload = { onDownloadRemote(fav.url) },
                         onRemove = {
-                            FavoritesStore.remove(context, item.uri)
-                            items = items.filter { it.uri != item.uri }
+                            FavoritesStore.remove(context, fav.url)
+                            items = items.filter { it.url != fav.url }
                             Toast.makeText(context, R.string.fav_removed, Toast.LENGTH_SHORT).show()
                         }
                     )
@@ -119,46 +118,101 @@ fun FavoritesScreen(
 }
 
 @Composable
+private fun EmptyFavorites(modifier: Modifier = Modifier) {
+    Column(
+        modifier,
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier
+                .size(96.dp)
+                .background(GoldTheme.PrimaryContainer, RoundedCornerShape(48.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_heart),
+                contentDescription = null,
+                tint = GoldTheme.OnPrimaryContainer,
+                modifier = Modifier.size(44.dp)
+            )
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(
+            stringResource(R.string.fav_empty_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = GoldTheme.OnBackground
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            stringResource(R.string.fav_empty_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = GoldTheme.OnSurfaceVariant
+        )
+    }
+}
+
+@Composable
 private fun FavoriteCard(
-    item: FavoriteItem,
-    onPlay: () -> Unit,
+    fav: FavoritesStore.Fav,
+    onOpen: () -> Unit,
+    onDownload: () -> Unit,
     onRemove: () -> Unit
 ) {
+    val local = isLocal(fav)
     Card(
         colors = CardDefaults.cardColors(containerColor = GoldTheme.Surface),
         shape = RoundedCornerShape(14.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier.fillMaxWidth().clickable { onPlay() }
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpen() }
     ) {
         Row(
             Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                painterResource(if (item.isVideo) R.drawable.ic_movie else R.drawable.ic_music_note),
+                painterResource(if (fav.isVideo) R.drawable.ic_movie else R.drawable.ic_music_note),
                 contentDescription = null,
                 tint = GoldTheme.Primary,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(26.dp)
             )
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp)
+            ) {
                 Text(
-                    item.name,
+                    fav.title.ifBlank { fav.url },
                     style = MaterialTheme.typography.bodyMedium,
                     color = GoldTheme.OnBackground,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    if (item.isVideo) "Vídeo" else "Áudio",
+                    metaLine(fav, local),
                     style = MaterialTheme.typography.bodySmall,
-                    color = GoldTheme.OnSurfaceVariant
+                    color = GoldTheme.OnSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+            }
+            if (!local) {
+                IconButton(onClick = onDownload, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_download_outline),
+                        contentDescription = stringResource(R.string.fav_download_desc),
+                        tint = GoldTheme.Primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
             IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
                 Icon(
-                    painterResource(R.drawable.ic_close),
-                    contentDescription = stringResource(R.string.fav_removed),
-                    tint = GoldTheme.OnSurfaceVariant,
+                    painterResource(R.drawable.ic_heart_fill),
+                    contentDescription = stringResource(R.string.fav_remove_desc),
+                    tint = GoldTheme.Primary,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -166,16 +220,45 @@ private fun FavoriteCard(
     }
 }
 
-private fun playFavorite(context: Context, item: FavoriteItem) {
+@Composable
+private fun metaLine(fav: FavoritesStore.Fav, local: Boolean): String {
+    if (local) return stringResource(R.string.fav_on_device)
+    val parts = ArrayList<String>(2)
+    fav.author?.takeIf { it.isNotBlank() }?.let { parts.add(it) }
+    formatDuration(fav.durationSec)?.let { parts.add(it) }
+    return parts.joinToString("  ·  ")
+}
+
+/** Favorito LOCAL: o url guardado é o próprio arquivo, não um link. */
+private fun isLocal(fav: FavoritesStore.Fav): Boolean =
+    fav.url.startsWith("content://") || fav.url.startsWith("file://")
+
+/** Toca o arquivo do favorito local com o mesmo intent da Biblioteca. */
+private fun playLocal(context: Context, fav: FavoritesStore.Fav) {
+    val uri = Uri.parse(fav.url)
     try {
+        val mime = context.contentResolver.getType(uri) ?: "*/*"
         context.startActivity(
             Intent(context, PlayerActivity::class.java)
-                .setDataAndType(item.uri, item.mime.ifBlank { "*/*" })
-                .putExtra(PlayerActivity.EXTRA_TITLE, item.name)
-                .putExtra(PlayerActivity.EXTRA_IS_VIDEO, item.isVideo)
+                .setDataAndType(uri, mime)
+                .putExtra(PlayerActivity.EXTRA_TITLE, fav.title.ifBlank { fav.url })
+                .putExtra(PlayerActivity.EXTRA_IS_VIDEO, fav.isVideo)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         )
     } catch (t: Throwable) {
         Toast.makeText(context, R.string.player_err, Toast.LENGTH_SHORT).show()
+    }
+}
+
+/** 187s → "3:07"; 3905s → "1:05:05". Zero/inválido → nada. */
+private fun formatDuration(sec: Long): String? {
+    if (sec <= 0) return null
+    val h = sec / 3600
+    val m = (sec % 3600) / 60
+    val s = sec % 60
+    return if (h > 0) {
+        String.format("%d:%02d:%02d", h, m, s)
+    } else {
+        String.format("%d:%02d", m, s)
     }
 }

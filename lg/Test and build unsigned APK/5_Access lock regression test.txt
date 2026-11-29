@@ -1,0 +1,15 @@
+﻿2026-11-29T02:10:43.6136714Z ##[group]Run node scripts/tests/no-access-lock.test.js
+2026-11-29T02:10:43.6137584Z [36;1mnode scripts/tests/no-access-lock.test.js[0m
+2026-11-29T02:10:43.6186742Z shell: /usr/bin/bash -e {0}
+2026-11-29T02:10:43.6187216Z env:
+2026-11-29T02:10:43.6187772Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-11-29T02:10:43.6188952Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-11-29T02:10:43.6189814Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-11-29T02:10:43.6190439Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-11-29T02:10:43.6191031Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-11-29T02:10:43.6191640Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-11-29T02:10:43.6192791Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-11-29T02:10:43.6193737Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-11-29T02:10:43.6194391Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-11-29T02:10:43.6194989Z ##[endgroup]
+2026-11-29T02:10:44.8166017Z Bloqueio por senha removido completamente.

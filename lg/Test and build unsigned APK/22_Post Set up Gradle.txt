@@ -1,0 +1,18 @@
+﻿2026-11-29T02:11:54.3731930Z Post job cleanup.
+2026-11-29T02:11:54.6382702Z In post-action step
+2026-11-29T02:11:54.6397048Z ##[group]Stopping Gradle daemons
+2026-11-29T02:11:54.6398702Z Stopping Gradle daemons for /home/runner/.gradle/wrapper/dists/gradle-9.3.1-bin/23ovyewtku6u96viwx3xl3oks/gradle-9.3.1
+2026-11-29T02:11:54.6416213Z [command]/home/runner/.gradle/wrapper/dists/gradle-9.3.1-bin/23ovyewtku6u96viwx3xl3oks/gradle-9.3.1/bin/gradle --stop
+2026-11-29T02:11:55.6163047Z Stopping Daemon(s)
+2026-11-29T02:11:55.6163763Z 1 Daemon stopped
+2026-11-29T02:11:55.6323374Z ##[endgroup]
+2026-11-29T02:11:55.6324884Z Not performing cache-cleanup due to build failure
+2026-11-29T02:11:55.6325852Z ##[group]Caching Gradle state
+2026-11-29T02:11:55.6532957Z Not saving configuration-cache state, as no encryption key was provided
+2026-11-29T02:11:58.9617428Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/TuneGrab/TuneGrab --files-from manifest.txt --use-compress-program zstdmt
+2026-11-29T02:12:00.4543709Z Sent 32359058 of 166576786 (19.4%), 30.8 MBs/sec
+2026-11-29T02:12:00.6804182Z Sent 166576786 of 166576786 (100.0%), 129.5 MBs/sec
+2026-11-29T02:12:00.7886726Z Saved cache entry with key gradle-home-v1|Linux-X64|build[620c74083efa5b88ef904c2356f72d31]-a3cb08fee64096bf7fcc7406003dfd7ca8af0d31 from /home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle in 1843ms
+2026-11-29T02:12:00.7889599Z ##[endgroup]
+2026-11-29T02:12:00.7895291Z Generating Job Summary
+2026-11-29T02:12:00.7912307Z Completed post-action step
