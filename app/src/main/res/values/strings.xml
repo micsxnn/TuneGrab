@@ -391,6 +391,7 @@
     <string name="settings_folder_default">Padrão: Downloads/TuneGrab</string>
     <string name="settings_folder_custom">Personalizada: %1$s</string>
     <string name="settings_reset_folder">Voltar ao padrão</string>
+    <string name="settings_folder_change">Alterar pasta</string>
 
     <!-- Player -->
     <string name="player_play">Reproduzir</string>

@@ -1,3 +1,19 @@
+## v0.23.2
+
+### Configurações com cara de Android 15
+
+- **A aba Configurações foi reescrita** com os componentes do Android 15: cards mais limpos, cantos arredondados e o mesmo dourado de sempre.
+- **Tudo no lugar**: pasta de download, qualidade de áudio e vídeo, barrinhas do player, reprodução automática, conta do YouTube, tutorial, atualização e sobre — cada assunto continua na própria página, com escolher sendo tocar e salvar na hora.
+- **Nada mudou na lógica**: as configurações valem na hora, até pra fila que está tocando.
+
+### Continua igual
+
+- Downloads e Favoritos das versões anteriores continuam com o mesmo visual novo.
+- Download, player, letras e busca seguem os mesmos fluxos seguros.
+- A assinatura e a verificação dos APKs continuam iguais às versões anteriores.
+
+Baixe somente pelo repositório oficial.
+
 ## v0.23.1
 
 ### Favoritos com cara de Android 15
