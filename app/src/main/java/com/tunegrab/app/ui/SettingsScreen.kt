@@ -712,6 +712,7 @@ private fun PageUpdate(onOpenTab: (Int) -> Unit) {
         }
 
         val inlineStatus = statusText
+        val resStatus = statusRes
         when {
             inlineStatus != null -> Text(
                 inlineStatus,
@@ -719,8 +720,8 @@ private fun PageUpdate(onOpenTab: (Int) -> Unit) {
                 color = GoldTheme.OnSurfaceVariant,
                 modifier = Modifier.padding(start = 4.dp)
             )
-            statusRes != null -> Text(
-                stringResource(statusRes),
+            resStatus != null -> Text(
+                stringResource(resStatus),
                 style = MaterialTheme.typography.bodyMedium,
                 color = GoldTheme.OnSurfaceVariant,
                 modifier = Modifier.padding(start = 4.dp)
