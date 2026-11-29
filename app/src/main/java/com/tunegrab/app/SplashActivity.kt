@@ -6,9 +6,8 @@ import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import com.tunegrab.app.ui.SystemBars
 
-import com.tunegrab.app.access.AccessGate
-import com.tunegrab.app.access.LockActivity
 
 /**
  * Loader de abertura: logo + "Bem-vindo" em cursiva e, NO RODAPÉ, a versão
@@ -21,21 +20,20 @@ import com.tunegrab.app.access.LockActivity
  *
  * Links compartilhados/abertos (ACTION_SEND/VIEW) continuam indo direto
  * para a MainActivity — o splash só aparece na abertura pelo ícone.
- *
- * v0.20.0: o roteamento ganhou a TRAVA DE ACESSO na frente de tudo —
- * aparelho sem senha liberada vai pra LockActivity (nem o tutorial nem a
- * barra aparecem antes do convite ser aceito). A checagem é local (flag),
- * leve — a rede só entra DENTRO da LockActivity.
  */
 class SplashActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // ANDROID 15 (v0.22.31): barras transparentes também no loader —
+        // o rodapé (versão + assinatura) fica acima da barra de navegação
+        SystemBars.edgeToEdge(this)
         setContentView(R.layout.activity_splash)
 
         val logo = findViewById<View>(R.id.imgLogo)
         val welcome = findViewById<TextView>(R.id.txtWelcome)
         val footer = findViewById<View>(R.id.footerGroup)
+        SystemBars.pad(footer, bottom = true)
         val version = findViewById<TextView>(R.id.txtVersion)
 
         // rodapé: "v0.18.10  ·  feito por" + nome em LedTextView (no XML) —
@@ -68,11 +66,7 @@ class SplashActivity : AppCompatActivity() {
                 // autor) — só depois dele é que a barra montada aparece.
                 // Links compartilhados/abertos não passam por aqui de
                 // propósito: quem mandou um link sabe o que está fazendo.
-                // v0.20.0: ANTES de qualquer um dos dois, a trava de convite
-                // — sem senha liberada, nem tutorial nem barra (quem libera
-                // é a LockActivity, e ela mesma roteia o próximo passo).
                 val next = when {
-                    !AccessGate.isUnlocked(this) -> LockActivity::class.java
                     !OnboardingActivity.isDone(this) -> OnboardingActivity::class.java
                     else -> MainActivity::class.java
                 }

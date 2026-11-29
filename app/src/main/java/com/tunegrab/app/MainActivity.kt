@@ -4,12 +4,11 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.inputmethod.InputMethodManager
 import androidx.appcompat.app.AppCompatActivity
-import com.tunegrab.app.access.AccessGate
-import com.tunegrab.app.access.LockActivity
 import com.tunegrab.app.databinding.ActivityMainBinding
 import com.tunegrab.app.download.DownloadService
 import com.tunegrab.app.ui.BottomNav
 import com.tunegrab.app.ui.HomeFragment
+import com.tunegrab.app.ui.SystemBars
 
 /**
  * Hospedeiro das abas (Início · YouTube · Downloads · Favoritos ·
@@ -33,16 +32,20 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // v0.20.0: trava de acesso — links compartilhados/abertos caem AQUI
-        // sem passar pelo Splash; sem senha liberada, não vê nada do app:
-        // vira e manda pra LockActivity, que roteia de volta quando aceitar.
-        if (!AccessGate.isUnlocked(this)) {
-            startActivity(Intent(this, LockActivity::class.java))
-            finish()
-            return
-        }
+        // ANDROID 15 (v0.22.31): edge-to-edge em todas as versões — barras
+        // do sistema transparentes, o app desenha por baixo (do 7 ao 15)
+        SystemBars.edgeToEdge(this)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        // Áreas seguras na mão (as barras transparentes não reservam mais
+        // espaço): o conteúdo das abas nasce abaixo da barra de status e a
+        // barra de abas desce até embaixo. withIme: o TECLADO levanta a
+        // barra (e o container encolhe) — o adjustResize clássico não
+        // existe mais no mundo edge-to-edge.
+        SystemBars.pad(binding.fragmentContainer, top = true)
+        SystemBars.pad(binding.navBar.root, bottom = true, withIme = true)
+
         BottomNav.setup(this, binding.navBar.bottomNav, R.id.fragmentContainer, R.id.navHome)
         handleIntent(intent)
     }
