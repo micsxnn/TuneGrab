@@ -1,3 +1,18 @@
+## v0.23.3
+
+### Busca e YouTube com cara de Android 15
+
+- **As abas Busca e YouTube foram migradas para Jetpack Compose** com Material 3 e a identidade dourada do app.
+- **Busca mais limpa**: campo arredondado, botão de limpar, estados de carregamento e erro mais claros, além de cards com capa carregada via Coil e duração formatada.
+- **Navegador YouTube em Compose**: WebView preservada com histórico entre trocas de aba, captura automática de login, botão voltar nativo e o botão flutuante Baixar sempre à mão em vídeos.
+
+### Continua igual
+
+- Downloads, Favoritos e Configurações das versões anteriores continuam com o visual novo.
+- Extração, download e assinatura do APK seguem os mesmos fluxos seguros.
+
+Baixe somente pelo repositório oficial.
+
 ## v0.23.2
 
 ### Configurações com cara de Android 15
