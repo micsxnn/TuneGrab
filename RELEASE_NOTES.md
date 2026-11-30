@@ -1,3 +1,18 @@
+## v0.23.4
+
+### Início com cara de Android 15
+
+- **A aba Início foi reescrita em Jetpack Compose** com Material 3 e o mesmo visual dourado da marca, preservando o letreiro animado com efeito LED.
+- **Tudo no lugar**: colar/limpar link, reproduzir direto sem baixar, baixar vídeo ou playlist, modo de resgate automático e o card de atualização no app.
+- **Diálogos em Material 3**: avisos de atualização e confirmação de rede móvel agora usam diálogos nativos do Compose.
+
+### Continua igual
+
+- Busca, YouTube, Downloads, Favoritos e Configurações das versões anteriores continuam com o visual novo.
+- Extração, fila de playlist e assinatura do APK seguem os mesmos fluxos seguros.
+
+Baixe somente pelo repositório oficial.
+
 ## v0.23.3
 
 ### Busca e YouTube com cara de Android 15

@@ -5,38 +5,36 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
-import android.text.SpannableStringBuilder
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
-import android.text.style.StyleSpan
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.tunegrab.app.DlpMetadata
 import com.tunegrab.app.DlpPickerSheet
-import com.tunegrab.app.BuildConfig
 import com.tunegrab.app.DownloadRequest
 import com.tunegrab.app.FormatPickerSheet
 import com.tunegrab.app.FormatPrefs
-import com.tunegrab.app.security.YoutubeLinks
 import com.tunegrab.app.MainActivity
-import com.tunegrab.app.PlaylistSheet
 import com.tunegrab.app.PlayerActivity
+import com.tunegrab.app.PlaylistSheet
 import com.tunegrab.app.R
 import com.tunegrab.app.TuneGrabApp
-import com.tunegrab.app.databinding.FragmentHomeBinding
+import com.tunegrab.app.download.DownloadHelpers
 import com.tunegrab.app.download.DownloadService
+import com.tunegrab.app.security.YoutubeLinks
+import com.tunegrab.app.theme.TuneGrabTheme
 import com.tunegrab.app.update.UpdateChecker
 import com.tunegrab.app.update.UpdateDownloadState
 import com.tunegrab.app.update.UpdateInstaller
@@ -56,23 +54,28 @@ import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.VideoStream
 
 /**
- * Aba Início: cole o link, escolha formato/qualidade e baixe.
- * (Mesmo fluxo da antiga MainActivity, agora como aba do single-activity.)
+ * Aba principal: cola um link do YouTube, escolhe formato/qualidade (ou
+ * reproduz direto sem baixar) e envia pro DownloadService. A UI vive em
+ * [HomeScreen] (Jetpack Compose).
  */
 class HomeFragment : Fragment() {
+    private var urlText by mutableStateOf("")
+    private var statusText by mutableStateOf("")
+    private var busy by mutableStateOf(false)
 
-    private var _binding: FragmentHomeBinding? = null
-    private val binding get() = _binding!!
-    private var busy = false
+    private var updateInfo by mutableStateOf<UpdateChecker.UpdateInfo?>(null)
+    private var updateDownloading by mutableStateOf(false)
+    private var updatePercent by mutableIntStateOf(0)
 
-    /** Ação guardada enquanto o usuário responde o pedido de permissão. */
+    private var updateNotesDialogFor by mutableStateOf<UpdateChecker.UpdateInfo?>(null)
+    private var updateMeteredDialogFor by mutableStateOf<UpdateChecker.UpdateInfo?>(null)
+    private var pendingMeteredAction by mutableStateOf<(() -> Unit)?>(null)
+
     private var pendingAction: (() -> Unit)? = null
-
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             val action = pendingAction
             pendingAction = null
-            // prossegue mesmo se negar: o download funciona, só a notificação é afetada
             action?.invoke()
         }
 
@@ -81,109 +84,85 @@ class HomeFragment : Fragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        _binding = FragmentHomeBinding.inflate(inflater, container, false)
-        return binding.root
+        if (statusText.isEmpty()) statusText = getString(R.string.status_idle)
+        return ComposeView(requireContext()).apply {
+            setContent {
+                TuneGrabTheme {
+                    HomeScreen(
+                        urlText = urlText,
+                        onUrlChange = { urlText = it },
+                        statusText = statusText,
+                        busy = busy,
+                        updateInfo = updateInfo,
+                        updateDownloading = updateDownloading,
+                        updatePercent = updatePercent,
+                        updateNotesDialogFor = updateNotesDialogFor,
+                        updateMeteredDialogFor = updateMeteredDialogFor,
+                        showDownloadMeteredDialog = pendingMeteredAction != null,
+                        onOpenSettings = { (activity as? MainActivity)?.openTab(R.id.navSettings) },
+                        onPaste = { pasteFromClipboard() },
+                        onPlay = { onPlayClicked() },
+                        onDownload = { onDownloadClicked() },
+                        onTapUpdateCard = { info -> onUpdateCardTapped(info) },
+                        onDismissUpdateCard = { info ->
+                            updateInfo = null
+                            context?.let { UpdateChecker.dismiss(it, info.version) }
+                        },
+                        onDismissUpdateNotes = { updateNotesDialogFor = null },
+                        onConfirmUpdateNotes = { info ->
+                            updateNotesDialogFor = null
+                            maybeStartUpdateDownload(info)
+                        },
+                        onDismissUpdateMetered = { updateMeteredDialogFor = null },
+                        onConfirmUpdateMetered = { info ->
+                            updateMeteredDialogFor = null
+                            startUpdateDownload(info)
+                        },
+                        onDismissDownloadMetered = { pendingMeteredAction = null },
+                        onConfirmDownloadMetered = {
+                            val act = pendingMeteredAction
+                            pendingMeteredAction = null
+                            act?.invoke()
+                        }
+                    )
+                }
+            }
+        }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        binding.btnDownload.setOnClickListener { onDownloadClicked() }
-        binding.btnPlay.setOnClickListener { onPlayClicked() }
-        binding.btnSettings.setOnClickListener { (activity as? MainActivity)?.openTab(R.id.navSettings) }
-        binding.tilUrl.setEndIconOnClickListener { pasteFromClipboard() }
-        binding.inputUrl.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
-                onDownloadClicked(); true
-            } else {
-                false
-            }
-        }
-        setStatus(getString(R.string.status_idle))
-        bindFooter()
-        // link compartilhado que chegou antes desta aba existir
-        // (v0.22.11: o MODO via junto — baixar de sempre, ouvir quando o
-        // link vem de um toque num card da aba Favoritos)
+
         val main = activity as? MainActivity
         val pending = main?.consumePendingSharedUrl()
         if (pending != null) {
-            handleSharedUrl(pending, autoplay = main?.consumePendingAutoPlay() == true)
+            handleSharedUrl(pending, autoplay = main.consumePendingAutoPlay())
         }
-        // Atualização (v0.19.9): o card de versão nova agora vive NO INÍCIO
-        // (era na Central). Consulta a release mais recente com o mesmo
-        // cache/throttle de sempre (abertura fria consulta; falha é
-        // silenciosa). Fora de listeners de ciclo: 1 consulta por criação
-        // da aba, não 1 por frame de STARTED.
-        //
-        // v0.22.25: se JÁ HÁ um download do APK em andamento (o usuário trocou
-        // de aba no meio), o card reaparece IMEDIATAMENTE no ponto em que o
-        // download está — sem esperar a consulta de rede e sem voltar a 0%.
+
         val emAndamento = UpdateDownloadState.info
         if (emAndamento != null && (UpdateDownloadState.downloading || UpdateDownloadState.done)) {
             showUpdateCard(emAndamento)
         }
         viewLifecycleOwner.lifecycleScope.launch {
-            val info = UpdateChecker.check(requireContext())
-            if (info == null || _binding == null) return@launch
-            // v0.22.27: se há um download do APK EM ANDAMENTO, o card continua
-            // mostrando a release que está baixando. Sem esta guarda, uma
-            // versão nova que saísse NO MEIO do download faria o check trocar
-            // o card no meio da barra — o usuário perderia o acompanhamento do
-            // download que estava rodando.
-            val busy = UpdateDownloadState.info
-            val emCurso = busy != null &&
+            val ctx = context ?: return@launch
+            val info = UpdateChecker.check(ctx)
+            if (info == null || !isAdded) return@launch
+            val busyUpdate = UpdateDownloadState.info
+            val emCurso = busyUpdate != null &&
                 (UpdateDownloadState.downloading || UpdateDownloadState.done)
-            showUpdateCard(if (emCurso) busy!! else info)
+            showUpdateCard(if (emCurso) busyUpdate!! else info)
         }
     }
 
-    /**
-     * Rodapé do Início (v0.18.8, pedido do autor): "v{versão} · feito por
-     * micaelsan" — a versão vem do BuildConfig da build (nunca desatualiza)
-     * e o nome ganha a cor de destaque do app, do lado do número.
-     */
-    private fun bindFooter() {
-        val ctx = context ?: return
-        val text = SpannableStringBuilder("v")
-            .append(BuildConfig.VERSION_NAME)
-            .append("  ·  ")
-            .append(getString(R.string.splash_made_by))
-            .append(" ")
-        val nameStart = text.length
-        text.append(getString(R.string.splash_name))
-        text.setSpan(
-            ForegroundColorSpan(ContextCompat.getColor(ctx, R.color.primary)),
-            nameStart, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        )
-        text.setSpan(
-            StyleSpan(Typeface.BOLD),
-            nameStart, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        )
-        binding.tvFooter.text = text
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
-    }
-
-    /** Link vindo de "Compartilhar → TuneGrab" ou de abrir uma URL do YouTube.
-     *  v0.22.11: [autoplay] — a aba Favoritos reabre músicas por aqui: link no
-     *  campo + play disparado, MESMO fluxo do botão Reproduzir (busca, retry,
-     *  rotação anti-bot, player). false = comportamento de sempre (baixar). */
     fun handleSharedUrl(shared: String, autoplay: Boolean = false) {
-        binding.inputUrl.setText(shared)
+        urlText = shared
         if (autoplay) {
             onPlayClicked()
         } else {
-            // link compartilhado do YouTube → abre o seletor de formato direto
             onDownloadClicked()
         }
     }
 
-    /**
-     * Fluxo principal: busca as informações do vídeo e abre o seletor
-     * de formato (MP3 / M4A / MP4) e qualidade.
-     */
     private fun onDownloadClicked() {
         if (busy) return
         val url = extractUrl()
@@ -191,29 +170,16 @@ class HomeFragment : Fragment() {
             setStatus(getString(R.string.err_invalid_url))
             return
         }
-        // AUTO-DETECT (v0.19.3, pedido do autor — o seletor Vídeo/Playlist
-        // saiu): o LINK em si manda. Playlist pura (youtube.com/playlist?list=…)
-        // tem fluxo próprio — escolhe formato UMA vez e os vídeos entram na
-        // fila um a um pelo MESMO caminho do download único. Qualquer outro
-        // link (watch?v=, youtu.be, /shorts/ — MESMO com &list= de contexto)
-        // é vídeo único: quem pega música quer A MÚSICA da página que abriu,
-        // não a fila de 200 vídeos recomendados junto.
         if (YtExtractor.isPlaylistUrl(url)) {
             startPlaylist(url)
             return
         }
-        setBusy(true)
-        binding.progress.visibility = View.VISIBLE
+        busy = true
         setStatus(getString(R.string.status_fetching))
-
         lifecycleScope.launch {
             try {
                 val verified = fetchAndVerify(url)
                 if (verified.audio.isEmpty() && verified.video.isEmpty()) {
-                    // fetch ok mas TODAS as URLs mortas (403): mesmo resgate —
-                    // o yt-dlp extrai/baixa por conta própria, sem depender
-                    // de URL direta nenhuma. Falhou também? volta ao aviso
-                    // honesto de sempre.
                     try {
                         dlpRescue(url)
                     } catch (t2: Throwable) {
@@ -222,9 +188,10 @@ class HomeFragment : Fragment() {
                     }
                     return@launch
                 }
+                val ctx = context ?: return@launch
                 setStatus(getString(R.string.status_pick_format))
                 FormatPickerSheet(
-                    requireContext(),
+                    ctx,
                     verified.info,
                     verified.audio,
                     verified.video
@@ -232,10 +199,6 @@ class HomeFragment : Fragment() {
                     ensurePermissionsThen { confirmMeteredThen { start(request) } }
                 }.show()
             } catch (t: Throwable) {
-                // bot-check persistente (NewPipe+PoToken bloqueados)? Resgate
-                // pelo yt-dlp embutido em vez de erro cego — só erros de
-                // verdade (vídeo privado/apagado, link inválido) continuam
-                // virando mensagem de erro.
                 if (isBotCheckBlock(t)) {
                     try {
                         dlpRescue(url)
@@ -248,18 +211,11 @@ class HomeFragment : Fragment() {
                     setStatus(getString(R.string.err_generic, friendlyError(t)))
                 }
             } finally {
-                _binding?.progress?.visibility = View.GONE
-                setBusy(false)
+                busy = false
             }
         }
     }
 
-    /**
-     * REPRODUZIR sem baixar: cola o link, o app extrai as faixas (a MESMA
-     * extração de sempre, em modo leitura — nada toca no motor de download)
-     * e abre o player com a melhor faixa MP4 progressiva (vídeo+áudio juntos)
-     * que passou no teste de URL. Sem faixa de vídeo? Toca o áudio.
-     */
     private fun onPlayClicked() {
         if (busy) return
         val url = extractUrl()
@@ -267,52 +223,40 @@ class HomeFragment : Fragment() {
             setStatus(getString(R.string.err_invalid_url))
             return
         }
-        // playlist não toca no player (ele é de vídeo único)
         if (YtExtractor.isPlaylistUrl(url)) {
             setStatus(getString(R.string.pl_play_error))
             return
         }
-        setBusy(true)
-        binding.progress.visibility = View.VISIBLE
+        busy = true
         setStatus(getString(R.string.status_fetching))
-
         lifecycleScope.launch {
             try {
                 val verified = fetchAndVerify(url)
                 val title = verified.info.name
-                // Favoritos (v0.22.11): o link DA PÁGINA (não o do stream) vai
-                // no player — é ele que o coração guarda pra reabrir depois
                 val sourceUrl = verified.info.originalUrl ?: url
                 val video = verified.video.firstOrNull()
                 val audio = verified.audio.firstOrNull()
                 when {
-                    // faixa progressiva MP4 (vídeo+áudio embutidos): o MediaPlayer
-                    // do player lê direto da rede, sem salvar NADA
                     video != null || audio != null -> {
                         setStatus(getString(R.string.status_opening_player))
-                        // HD 720p (v0.17.1): faixa DASH de vídeo (video-only) +
-                        // áudio separados, tocam MERGIDOS no ExoPlayer — muxed não
-                        // passa de 360p/720p. O muxed de sempre vai junto como
-                        // fallback: se o stream DASH falhar NA HORA DE TOCAR (o
-                        // YouTube anda bloqueando sem aviso), o player cai sozinho
-                        // pro muxed em vez de morrer no erro
                         val hd = withContext(Dispatchers.IO) { pickHdStreams(verified) }
+                        val ctx = context ?: return@launch
                         val intent = when {
                             hd != null -> PlayerActivity.remoteVideoHd(
-                                requireContext(), hd.first, hd.second, title,
+                                ctx, hd.first, hd.second, title,
                                 fallbackUrl = video?.url,
                                 sourceUrl = sourceUrl,
                                 sourceAuthor = verified.info.uploaderName,
                                 sourceDurationSec = verified.info.duration
                             )
                             video != null -> PlayerActivity.remoteVideo(
-                                requireContext(), video.url!!, title,
+                                ctx, video.url!!, title,
                                 sourceUrl = sourceUrl,
                                 sourceAuthor = verified.info.uploaderName,
                                 sourceDurationSec = verified.info.duration
                             )
                             else -> PlayerActivity.remoteAudio(
-                                requireContext(), audio!!.url!!, title,
+                                ctx, audio!!.url!!, title,
                                 sourceUrl = sourceUrl,
                                 sourceAuthor = verified.info.uploaderName,
                                 sourceDurationSec = verified.info.duration
@@ -327,30 +271,15 @@ class HomeFragment : Fragment() {
                 Log.e(TAG, "Falha ao buscar vídeo para reproduzir", t)
                 setStatus(getString(R.string.err_generic, friendlyError(t)))
             } finally {
-                _binding?.progress?.visibility = View.GONE
-                setBusy(false)
+                busy = false
             }
         }
     }
 
-    /**
-     * 720p no play (v0.17.1): o YouTube não entrega muxed acima de 360p/720p
-     * — 720p existe como faixa DASH de vídeo SEM áudio (video-only). Pega a
-     * maior faixa até 720p que responde de verdade (H.264/avc1 primeiro,
-     * decode por hardware em qualquer aparelho; VP9/AV1 como plano B) + o
-     * áudio de maior bitrate já aprovado no teste. Quem junta as duas em
-     * sincronia é o ExoPlayer no Player — e se o YouTube bloquear as faixas
-     * DASH na hora de tocar, o player cai sozinho pro muxed (fallback).
-     */
     private fun pickHdStreams(v: VerifiedStreams): Pair<String, String>? {
-        // v.audio já vem ordenado M4A primeiro (depois bitrate): firstOrNull
-        // pega o melhor M4A — AAC/M4A o MediaPlayer do miniplayer toca em
-        // QUALQUER aparelho; WEBM/Opus (maior bitrate) nem todos aceitam
         val audioUrl = v.audio.firstOrNull()?.url ?: return null
         val candidates = v.info.videoOnlyStreams.filter { it.height in 361..720 }
         if (candidates.isEmpty()) return null
-        // H.264 (MPEG_4) primeiro; a ordenação por altura é estável, então no
-        // empate de resolução o avc1 fica na frente do VP9/AV1
         val ordered = candidates.filter { it.format == MediaFormat.MPEG_4 } +
             candidates.filter { it.format != MediaFormat.MPEG_4 }
         val best = YtExtractor.filterWorking(ordered.sortedByDescending { it.height }) { it.url }
@@ -364,15 +293,6 @@ class HomeFragment : Fragment() {
         val video: List<VideoStream>
     )
 
-    /**
-     * Busca o vídeo e testa cada URL de stream antes de oferecer — o YouTube
-     * às vezes entrega URLs que rejeitam o download (HTTP 403). Se TODAS
-     * falharem, renova a sessão de PoToken (a atual pode ter sido queimada)
-     * e busca de novo uma vez, tudo automático — mas sem renovar se o pipeline
-     * estiver em pausa pós-falha (rate limit), que seria gasolina no fogo.
-     *
-     * Suspend: cuida do próprio dispatch (rede em IO, setStatus na main).
-     */
     private suspend fun fetchAndVerify(url: String): VerifiedStreams {
         var info = withContext(Dispatchers.IO) { fetchWithRetry(url) }
         setStatus(getString(R.string.status_checking))
@@ -389,13 +309,6 @@ class HomeFragment : Fragment() {
         return VerifiedStreams(info, audio, video)
     }
 
-    /**
-     * Busca o vídeo com retry automático: o bot-check do YouTube
-     * ("Sign in to confirm you're not a bot") é intermitente, e tentar
-     * novamente costuma passar. A sessão de PoToken só é renovada no 1º
-     * bot-check — renovar em toda tentativa martela o GenerateIT (que tem
-     * limite por IP) e mata o token justo quando ele é a única rota.
-     */
     private suspend fun fetchWithRetry(url: String, maxAttempts: Int = 3): StreamInfo {
         var last: Throwable? = null
         repeat(maxAttempts) { attempt ->
@@ -423,42 +336,18 @@ class HomeFragment : Fragment() {
         setStatus(prepared.second)
     }
 
-    /**
-     * Aviso de dados móveis (v0.19.10): se o switch "Avisar antes de baixar
-     * em 4G/5G" das Configurações > Downloads está LIGADO e o aparelho está
-     * numa rede limitada (sem Wi-Fi), pergunta ANTES de começar. O switch é
-     * o freio de mão — desligou, baixa direto como sempre. Só toca na
-     * ENTRADA dos fluxos (único, playlist, resgate) — o motor de download
-     * continua intacto e a fila da playlist não spamma diálogo: a pergunta
-     * acontece UMA vez antes da fila começar.
-     */
     private fun confirmMeteredThen(then: () -> Unit) {
         val ctx = context ?: run { then(); return }
         if (!FormatPrefs.meteredWarningOn(ctx) || !UpdateInstaller.isOnMetered(ctx)) {
             then()
             return
         }
-        MaterialAlertDialogBuilder(ctx)
-            .setTitle(R.string.dl_metered_title)
-            .setMessage(R.string.dl_metered_msg)
-            .setPositiveButton(R.string.dl_metered_yes) { _, _ -> then() }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        pendingMeteredAction = then
     }
 
-    /**
-     * Monta o intent do DownloadService para um pedido — MESMOS parâmetros
-     * de sempre (o motor de download não mudou NADA). Usa contexto do APP,
-     * não da aba: a fila da playlist roda fora do ciclo de vida do fragment
-     * e continua enfileirando mesmo com a aba Início fechada. Devolve também
-     * o texto de status do fluxo único (a playlist ignora).
-     *
-     * O parâmetro [ctx] é o contexto já capturado pela fila da playlist
-     * (resolver fragment.context DEPOIS que a aba fecha devolve null e a
-     * fila inteira "falharia" — por isso a fila captura UMA vez no início).
-     */
     private fun intentFor(request: DownloadRequest, ctx: Context? = null): Pair<Intent, String>? {
         val appCtx = (ctx ?: context)?.applicationContext ?: return null
+        val fileBase = sanitize(request.title)
         return when (request) {
             is DownloadRequest.Mp3 -> {
                 val url = request.source.url
@@ -466,7 +355,7 @@ class HomeFragment : Fragment() {
                     Toast.makeText(appCtx, R.string.err_no_audio, Toast.LENGTH_SHORT).show()
                     return null
                 }
-                val fileName = sanitize(request.title) + ".mp3"
+                val fileName = "$fileBase.mp3"
                 val intent = DownloadService.mp3Intent(appCtx, request.title, url, fileName, request.bitrateKbps)
                 if (request.videoUrl != null) {
                     intent.putExtra(DownloadService.EXTRA_VIDEO_URL, request.videoUrl)
@@ -499,8 +388,6 @@ class HomeFragment : Fragment() {
                 request.title,
                 request.stream,
                 request.videoUrl,
-                // contêiner acompanha o pedido: >1080p sai em MKV (VP9/AV1
-                // dentro de MP4 o Android não lê); ≤1080p sai em MP4/H.264
                 suffix = if (request.height > 1080) "mkv" else "mp4",
                 mime = if (request.height > 1080) {
                     "video/x-matroska"
@@ -508,15 +395,11 @@ class HomeFragment : Fragment() {
                     request.stream?.format?.mimeType ?: "video/mp4"
                 },
                 engineFormat = "mp4",
-                // altura ESCOLHIDA (pode ser 1080p via merge do yt-dlp);
-                // a faixa combinada vai só como plano B (limitado a 720p)
                 maxHeight = request.height
             )
         }
     }
 
-    /** Faixa direta (M4a/Webm/Mp4): mesma montagem de sempre — o stream pode
-     *  ser nulo quando só o plano A (yt-dlp com a URL do vídeo) dá conta. */
     private fun directIntent(
         appCtx: Context,
         title: String,
@@ -533,8 +416,6 @@ class HomeFragment : Fragment() {
             is VideoStream -> stream.url
             else -> null
         }
-        // stream/url nulos são ok quando há videoUrl: o plano A (yt-dlp) baixa
-        // só com a URL do vídeo — MP4 nunca fica bloqueado por extração falha
         if (url.isNullOrBlank() && videoUrl.isNullOrBlank()) {
             Toast.makeText(appCtx, R.string.err_no_audio, Toast.LENGTH_SHORT).show()
             return null
@@ -542,7 +423,6 @@ class HomeFragment : Fragment() {
         val fileName = sanitize(title) + "." + suffix
         val intent = DownloadService.intent(appCtx, title, url ?: "", fileName, mime)
         if (videoUrl != null) {
-            // plano A: yt-dlp embutido; a URL direta fica de plano B no intent
             intent.putExtra(DownloadService.EXTRA_VIDEO_URL, videoUrl)
             intent.putExtra(DownloadService.EXTRA_FORMAT, engineFormat)
             if (maxHeight > 0) intent.putExtra(DownloadService.EXTRA_MAX_HEIGHT, maxHeight)
@@ -552,38 +432,25 @@ class HomeFragment : Fragment() {
     }
 
     private fun launchService(intent: Intent, ctx: Context? = null) {
-        // contexto do APP: funciona até com a aba fechada (fila da playlist)
         val c = (ctx ?: context)?.applicationContext ?: return
         if (Build.VERSION.SDK_INT >= 26) {
             ContextCompat.startForegroundService(c, intent)
         } else {
             c.startService(intent)
         }
-        // CENTRAL DE DOWNLOADS (v0.19.2, pedido do autor: "quando algum
-        // download começar, ele já deve me levar pra central de downloads
-        // automaticamente") — acabou o tempo de "acompanhe pela notificação".
-        // Todo download passa por aqui (único, resgate e fila da playlist):
-        // o 1º item da fila já troca a aba; os seguintes caem fora (fragment
-        // desanexado = isAdded false) e a Central fica aberta acompanhando.
         if (isAdded) {
             (activity as? MainActivity)?.openTab(R.id.navDownloads)
         }
     }
 
-    // ---------- playlist (v0.13.0) ----------
-
-    /** Fluxo da PLAYLIST: busca metadados e abre o seletor (formato/qualidade
-     *  UMA vez pra tudo). Nada é baixado até o usuário confirmar. */
     private fun startPlaylist(url: String) {
         if (busy) return
-        setBusy(true)
-        binding.progress.visibility = View.VISIBLE
+        busy = true
         setStatus(getString(R.string.pl_fetching))
-
         lifecycleScope.launch {
             try {
                 val pl = withContext(Dispatchers.IO) { YtExtractor.fetchPlaylist(url) }
-                if (_binding == null) return@launch
+                if (!isAdded) return@launch
                 if (pl.items.isEmpty()) {
                     setStatus(getString(R.string.pl_empty))
                     return@launch
@@ -599,9 +466,6 @@ class HomeFragment : Fragment() {
                 }
             } catch (t: Throwable) {
                 if (isBotCheckBlock(t)) {
-                    // bot-check nos metadados da playlist: o yt-dlp lê a
-                    // lista (--flat-playlist) e a fila segue idêntica (item
-                    // a item, com o fallback yt-dlp por vídeo da v0.14.0)
                     try {
                         dlpPlaylistRescue(url)
                     } catch (t2: Throwable) {
@@ -613,26 +477,11 @@ class HomeFragment : Fragment() {
                     setStatus(getString(R.string.err_generic, friendlyError(t)))
                 }
             } finally {
-                _binding?.progress?.visibility = View.GONE
-                setBusy(false)
+                busy = false
             }
         }
     }
 
-    /**
-     * Prepara os vídeos UM A UM e enfileira cada um pelo MESMO intentFor do
-     * download único. Roda no escopo do APP: trocar de aba no meio não aborta
-     * (o contexto do app é capturado UMA vez aqui — fragment desanexado não
-     * quebra a fila). Respiro de 1,2s entre extrações.
-     *
-     * À PROVA DE BLOQUEIO EM BLOCO (v0.14.0 — o bug do "0 entraram · 10
-     * falharam"): se a extração NewPipe de um item falhar POR QUALQUER MOTIVO
-     * (bot-check, token queimado, faixa que sumiu…), o vídeo entra na fila do
-     * MESMO JEITO pelo PLANO A — o yt-dlp extrai/baixa/convertendo sozinho com
-     * só a URL do vídeo (o motor já faz isso no download único; nada foi
-     * mexido nele). Depois de 2 falhas seguidas as extrações passam a tentar
-     * 1× só (sem retry de 5/10s) pra fila não virar mela-mela de espera.
-     */
     private fun runPlaylist(
         pl: YtExtractor.PlaylistMeta,
         format: String,
@@ -648,7 +497,6 @@ class HomeFragment : Fragment() {
             for ((idx, item) in pl.items.withIndex()) {
                 if (sheet.cancelled) return@launch
                 sheet.setProgress(idx, total, item.name)
-
                 var prepared: Pair<Intent, String>? = null
                 try {
                     val info = fetchWithRetry(item.url, if (extractionBlocked) 1 else 3)
@@ -664,8 +512,6 @@ class HomeFragment : Fragment() {
                     )
                 }
                 if (prepared == null) {
-                    // extração OK mas sem faixa utilizável (ou intent nulo):
-                    // mesmo caminho de socorro — o yt-dlp resolve por conta própria
                     prepared = fallbackIntent(appCtx, item, format, quality)
                 }
                 if (prepared == null) {
@@ -680,13 +526,6 @@ class HomeFragment : Fragment() {
         }
     }
 
-    /**
-     * Fallback da fila (v0.14.0): monta o intent do PLANO A com só a URL do
-     * vídeo — MESMA montagem de um pedido do seletor único sem faixa direta
-     * (o caso "stream nulo é ok quando há videoUrl" que o motor já suporta).
-     * Se o yt-dlp também falhar, o item aparece com o erro REAL na Central e
-     * dá pra tentar de novo de lá — em vez de sumir silenciosamente aqui.
-     */
     private fun fallbackIntent(
         appCtx: Context,
         item: YtExtractor.PlaylistMeta.Item,
@@ -710,7 +549,6 @@ class HomeFragment : Fragment() {
                     "$base.${if ((quality.toIntOrNull() ?: 1080) > 1080) "mkv" else "mp4"}",
                     item.url, "mp4", "video/mp4"
                 ).apply {
-                    // contêiner acompanha o pedido, como no fluxo único
                     val height = quality.toIntOrNull() ?: 1080
                     putExtra(DownloadService.EXTRA_MAX_HEIGHT, height)
                 }
@@ -718,8 +556,6 @@ class HomeFragment : Fragment() {
         return intent to appCtx.getString(R.string.status_downloading)
     }
 
-    /** Plano A puro (sem faixa direta): M4A/Opus com EXTRA_BITRATE 0 = melhor
-     *  disponível (o default do intent é 320 — passaria a impressão errada). */
     private fun directFallback(
         appCtx: Context,
         title: String,
@@ -733,14 +569,6 @@ class HomeFragment : Fragment() {
         putExtra(DownloadService.EXTRA_BITRATE, 0)
     }
 
-    // ---------- modo de resgate (v0.18.4) ----------
-
-    /**
-     * True quando o erro é da família do bot-check do YouTube ("Sign in to
-     * confirm you're not a bot", reCAPTCHA, rate-limit do GenerateIT) — o
-     * único caso em que o resgate yt-dlp entra. Erros de verdade (vídeo
-     * privado/apagado, link inválido) seguem virando mensagem de erro.
-     */
     private fun isBotCheckBlock(t: Throwable): Boolean {
         if (t is SignInConfirmNotBotException || t is ReCaptchaException) return true
         val msg = (t.message ?: "").lowercase()
@@ -753,22 +581,13 @@ class HomeFragment : Fragment() {
         ).any { it in msg }
     }
 
-    /**
-     * RESGATE do download único: metadados pelo yt-dlp embutido + o MESMO
-     * seletor visual de sempre (DlpPickerSheet) + download pelo Plano A.
-     * O usuário percebe só o texto de status — o resto é idêntico ao fluxo
-     * normal. Bloqueia em IO pela extração (pode levar alguns segundos: o
-     * yt-dlp roda o desafio de extração dele por conta própria).
-     */
     private suspend fun dlpRescue(url: String) {
         Log.w(TAG, "bot-check persistente; modo de resgate yt-dlp (vídeo)")
-        // a extração yt-dlp pode demorar: se a aba já foi fechada no meio,
-        // nada de tocar no binding
-        if (_binding == null) return
+        if (!isAdded) return
         setStatus(getString(R.string.status_rescue))
         val appCtx = context?.applicationContext ?: return
         val meta = withContext(Dispatchers.IO) { DlpMetadata.video(appCtx, url) }
-        if (_binding == null) return
+        if (!isAdded) return
         val ctx = context ?: return
         setStatus(getString(R.string.status_pick_format))
         DlpPickerSheet(ctx, meta) { format, quality ->
@@ -776,21 +595,12 @@ class HomeFragment : Fragment() {
         }.show()
     }
 
-    /** Confirmação do seletor de resgate: Plano A puro via [dlpIntentFor]. */
     private fun startDlp(meta: DlpMetadata.VideoMeta, format: String, quality: String) {
         val prepared = dlpIntentFor(meta, format, quality) ?: return
         launchService(prepared.first)
         setStatus(prepared.second)
     }
 
-    /**
-     * Intent do Plano A para o resgate — MESMA montagem do fallback da fila
-     * de playlist (URL vazia + EXTRA_VIDEO_URL + EXTRA_FORMAT): o motor
-     * yt-dlp extrai/baixa/converte sozinho com só a URL do vídeo. NADA do
-     * motor mudou; é o caminho que ele já suporta de fábrica. M4A/Opus
-     * passam o bitrate escolhido (0 = melhor); MP4 passa a altura (o
-     * contêiner acompanha: >1080p sai em MKV, como no fluxo normal).
-     */
     private fun dlpIntentFor(
         meta: DlpMetadata.VideoMeta,
         format: String,
@@ -823,19 +633,13 @@ class HomeFragment : Fragment() {
         return intent to appCtx.getString(R.string.status_downloading)
     }
 
-    /**
-     * RESGATE da playlist: yt-dlp --flat-playlist lê a lista e devolve o
-     * MESMO PlaylistMeta do fluxo normal — o PlaylistSheet e a fila inteira
-     * funcionam sem nenhuma diferença (item a item, com o fallback yt-dlp
-     * por vídeo que a v0.14.0 já trouxe).
-     */
     private suspend fun dlpPlaylistRescue(url: String) {
         Log.w(TAG, "bot-check na playlist; modo de resgate yt-dlp (lista)")
-        if (_binding == null) return
+        if (!isAdded) return
         setStatus(getString(R.string.status_rescue))
         val appCtx = context?.applicationContext ?: return
         val pl = withContext(Dispatchers.IO) { DlpMetadata.playlist(appCtx, url) }
-        if (_binding == null) return
+        if (!isAdded) return
         if (pl.items.isEmpty()) {
             setStatus(getString(R.string.pl_empty))
             return
@@ -851,10 +655,6 @@ class HomeFragment : Fragment() {
         }
     }
 
-    /** Pedido de download de um vídeo da playlist — MESMA semântica do
-     *  seletor único: MP3 converte do melhor áudio; M4A/Opus resolvem a
-     *  qualidade vídeo a vídeo (best = maior bitrate, small = menor); MP4
-     *  usa o plano A (URL) + melhor combinada ≤ altura como plano B. */
     private fun playlistRequest(
         info: StreamInfo,
         format: String,
@@ -882,16 +682,14 @@ class HomeFragment : Fragment() {
             }
             FormatPrefs.FORMAT_OPUS -> {
                 val opus = audio.filter {
-                    it.format == org.schabi.newpipe.extractor.MediaFormat.WEBMA ||
-                        it.format == org.schabi.newpipe.extractor.MediaFormat.WEBMA_OPUS
+                    it.format == MediaFormat.WEBMA ||
+                        it.format == MediaFormat.WEBMA_OPUS
                 }.sortedByDescending { it.averageBitrate }
                 val stream = opus.firstOrNull() ?: return null
                 DownloadRequest.Webm(info.name, stream, videoUrl)
             }
             else -> {
                 val chosen = quality.toIntOrNull() ?: return null
-                // Plano B (URL direta) só sabe baixar faixa COM áudio: usa a
-                // combinada mais próxima abaixo da altura escolhida
                 val stream = video.filter { it.height <= chosen }
                     .maxByOrNull { it.height }
                     ?: video.minByOrNull { it.height }
@@ -901,15 +699,16 @@ class HomeFragment : Fragment() {
     }
 
     private fun ensurePermissionsThen(action: () -> Unit) {
+        val ctx = context ?: return
         val needed = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.POST_NOTIFICATIONS)
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
         ) {
             needed += Manifest.permission.POST_NOTIFICATIONS
         }
         if (Build.VERSION.SDK_INT < 29 &&
-            ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE)
             != PackageManager.PERMISSION_GRANTED
         ) {
             needed += Manifest.permission.WRITE_EXTERNAL_STORAGE
@@ -922,128 +721,59 @@ class HomeFragment : Fragment() {
         action()
     }
 
-    private fun setBusy(b: Boolean) {
-        busy = b
-        binding.btnDownload.isEnabled = !b
-        binding.btnPlay.isEnabled = !b
-    }
-
     private fun sanitize(name: String): String =
-        com.tunegrab.app.download.DownloadHelpers.sanitizeFileName(name).take(80)
+        DownloadHelpers.sanitizeFileName(name).take(80)
 
     private fun friendlyError(t: Throwable): String {
-        // MODO DE RESGATE bloqueado TAMBÉM (YoutubeDLException do yt-dlp ou
-        // IllegalStateException do DlpMetadata com bot-check na mensagem): a
-        // v0.18.5 manda a orientação honesta em vez do dump bruto em inglês.
-        // As exceções próprias do NewPipe continuam nos ramos de baixo.
         if (t !is SignInConfirmNotBotException && t !is ReCaptchaException && isBotCheckBlock(t)) {
             return getString(R.string.err_bot_check_dlp)
         }
         return when (t) {
-        is ReCaptchaException -> getString(R.string.err_recaptcha)
-        is ContentNotAvailableException -> getString(R.string.err_unavailable)
-        // antes de ParsingException: é subclasse dela, e a mensagem genérica
-        // "Link inválido" enganaria o usuário — o problema é o YouTube, não a URL
-        is SignInConfirmNotBotException -> when {
-            // em pausa pós-rate-limit: renovar agora piora; orientar a esperar
-            PoTokenManager.inCooldown() -> getString(R.string.err_bot_check_cooldown)
-            // com o motivo real da falha do token o erro deixa de ser cego
-            PoTokenManager.lastFailureMessage() != null ->
-                getString(R.string.err_bot_check_reason, PoTokenManager.lastFailureMessage())
-            else -> getString(R.string.err_bot_check)
-        }
-        is ParsingException, is IllegalArgumentException -> getString(R.string.err_invalid_url)
-        else -> "${t.javaClass.simpleName}: ${t.message ?: getString(R.string.err_generic_short)}"
+            is ReCaptchaException -> getString(R.string.err_recaptcha)
+            is ContentNotAvailableException -> getString(R.string.err_unavailable)
+            is SignInConfirmNotBotException -> when {
+                PoTokenManager.inCooldown() -> getString(R.string.err_bot_check_cooldown)
+                PoTokenManager.lastFailureMessage() != null ->
+                    getString(R.string.err_bot_check_reason, PoTokenManager.lastFailureMessage())
+                else -> getString(R.string.err_bot_check)
+            }
+            is ParsingException, is IllegalArgumentException -> getString(R.string.err_invalid_url)
+            else -> "${t.javaClass.simpleName}: ${t.message ?: getString(R.string.err_generic_short)}"
         }
     }
 
     private fun setStatus(text: String) {
-        binding.tvStatus.text = text
+        statusText = text
     }
 
     private fun extractUrl(): String? =
-        Regex("https?://\\S+").find(binding.inputUrl.text?.toString().orEmpty())
+        Regex("https?://\\S+").find(urlText)
             ?.value
             ?.trim('"', '\'', ')', '>', '<')
             ?.let(YoutubeLinks::downloadUrl)
 
     private fun pasteFromClipboard() {
-        val cm = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        val ctx = context ?: return
+        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         val text = cm.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
         if (text.isBlank()) {
-            Toast.makeText(context, R.string.paste_empty, Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, R.string.paste_empty, Toast.LENGTH_SHORT).show()
             return
         }
-        binding.inputUrl.setText(text.trim())
+        urlText = text.trim()
     }
 
-    // ---------- Atualização (v0.19.9: card no INÍCIO) ----------
-
-    // Estado do card de atualização: versão nova? baixando? % atual?
-    private var updateInfo: UpdateChecker.UpdateInfo? = null
-    private var updateDownloading = false
-    private var updatePercent = 0
-
-    /** Card "nova versão disponível": compacto — o TOQUE abre o que veio
-     *  de novo e de lá a pessoa atualiza. Nada de link externo (sem GitHub,
-     *  pedido do autor): baixar e instalar acontecem dentro do app. */
     private fun showUpdateCard(info: UpdateChecker.UpdateInfo) {
-        val b = _binding ?: return
         updateInfo = info
-        b.cardUpdate.isVisible = true
-        b.tvUpdateTitle.text = getString(R.string.upd_available, info.version)
-        b.btnCloseUpdate.setOnClickListener {
-            b.cardUpdate.isVisible = false
-            UpdateChecker.dismiss(requireContext(), info.version)
-        }
-        b.cardUpdate.setOnClickListener { onUpdateCardTapped(info) }
-        refreshUpdateCard()
-    }
-
-    /** Texto/barra do card conforme o estado: "toque pra ver o que veio
-     *  de novo" → "Baixando… %" → "toque pra instalar".
-     *
-     *  v0.22.25: o estado do download vem do [UpdateDownloadState] (escopo do
-     *  app), não só das variáveis do fragment — assim o card RECRIADO (troca
-     *  de aba) mostra o download no ponto em que ele está, em vez de voltar
-     *  pra 0%. */
-    private fun refreshUpdateCard() {
-        val b = _binding ?: return
-        val info = updateInfo ?: return
-        val ctx = context ?: return
-        // o download em andamento (se for desta release) manda no card
         val st = UpdateDownloadState
-        val downloading = updateDownloading ||
-            (st.isCurrent(info) && st.downloading)
-        val percent = if (st.isCurrent(info)) maxOf(updatePercent, st.percent) else updatePercent
-        when {
-            downloading -> {
-                b.tvUpdateNotes.text = getString(R.string.upd_downloading, percent)
-                b.progressUpdate.isVisible = true
-                b.progressUpdate.progress = percent
-                b.btnCloseUpdate.isVisible = false
-            }
-            UpdateInstaller.isReady(ctx, info) -> {
-                b.tvUpdateNotes.text = getString(R.string.upd_tap_install)
-                b.progressUpdate.isVisible = false
-                b.btnCloseUpdate.isVisible = true
-            }
-            else -> {
-                b.tvUpdateNotes.text = getString(R.string.upd_tap_see)
-                b.progressUpdate.isVisible = false
-                b.btnCloseUpdate.isVisible = true
-            }
+        if (st.isCurrent(info)) {
+            updateDownloading = st.downloading
+            updatePercent = st.percent
         }
     }
 
-    /** Toque no card: APK pronto = instala direto; senão abre "O que veio
-     *  de novo?" com as notas da versão em texto LEIGO (sem markdown —
-     *  [UpdateChecker.cleanNotes] limpa os símbolos da release). */
     private fun onUpdateCardTapped(info: UpdateChecker.UpdateInfo) {
         val ctx = context ?: return
-        // v0.22.25: o "baixando" também vem do estado GLOBAL — no fragment
-        // recriado a variável local é false, e o toque abriria o diálogo
-        // "O que veio de novo?" por cima de um download em andamento.
         if (updateDownloading ||
             (UpdateDownloadState.isCurrent(info) && UpdateDownloadState.downloading)
         ) return
@@ -1051,117 +781,62 @@ class HomeFragment : Fragment() {
             installUpdate(info)
             return
         }
-        MaterialAlertDialogBuilder(ctx)
-            .setTitle(R.string.upd_what_title)
-            .setMessage(
-                UpdateChecker.cleanNotes(info.notes).ifBlank {
-                    getString(R.string.upd_no_notes)
-                }
-            )
-            .setNegativeButton(R.string.upd_what_later, null)
-            .setPositiveButton(R.string.upd_cta_update) { _, _ ->
-                maybeStartUpdateDownload(info)
-            }
-            .show()
+        updateNotesDialogFor = info
     }
 
-    /** Rede móvel = dados cobrados: confirma antes de baixar ~100MB. */
     private fun maybeStartUpdateDownload(info: UpdateChecker.UpdateInfo) {
         val ctx = context ?: return
         if (UpdateInstaller.isOnMetered(ctx)) {
-            MaterialAlertDialogBuilder(ctx)
-                .setTitle(R.string.upd_metered_title)
-                .setMessage(
-                    ctx.getString(
-                        R.string.upd_metered_msg,
-                        UpdateInstaller.formatSize(ctx, info.apkSize)
-                    )
-                )
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.upd_metered_yes) { _, _ ->
-                    startUpdateDownload(info)
-                }
-                .show()
+            updateMeteredDialogFor = info
         } else {
             startUpdateDownload(info)
         }
     }
 
-    /**
-     * Baixa o APK pra pasta PRIVADA do app (Android/data/…/files/updates —
-     * apagada junto com o TuneGrab na desinstalação) com % no card.
-     *
-     * v0.22.25 (bug do "card continua resetando"): o download rodava no
-     * `viewLifecycleOwner.lifecycleScope`, que é CANCELADO no onDestroyView —
-     * ou seja, na TROCA DE ABA. O download era abortado (e o arquivo
-     * apagado pelo catch do UpdateInstaller) e as variáveis do fragment
-     * morriam junto, então ao voltar o card nascia em 0%.
-     *
-     * Agora o download roda no ESCOPO DO APP (o mesmo da fila da playlist:
-     * trocar de aba não aborta) e o estado vive no
-     * [UpdateDownloadState] — fora do fragment — para o card recriado
-     * reaparecer no ponto em que o download está.
-     */
     private fun startUpdateDownload(info: UpdateChecker.UpdateInfo) {
-        val ctx = context ?: return
+        val appCtx = context?.applicationContext ?: return
         UpdateDownloadState.begin(info)
         updateInfo = info
         updateDownloading = true
         updatePercent = 0
-        refreshUpdateCard()
-        // escopo do APP: o fragment pode morrer (troca de aba) sem derrubar
-        // o download — o contexto do app é capturado UMA vez aqui.
         TuneGrabApp.appScope.launch {
             try {
-                UpdateInstaller.download(ctx.applicationContext, info) { pct ->
+                UpdateInstaller.download(appCtx, info) { pct ->
                     UpdateDownloadState.percent = pct
-                    // a UI só existe se o fragment ainda estiver vivo
-                    if (_binding != null) {
-                        lifecycleScope.launch(Dispatchers.Main) {
-                            updatePercent = pct
-                            refreshUpdateCard()
-                        }
+                    TuneGrabApp.appScope.launch(Dispatchers.Main) {
+                        updatePercent = pct
                     }
                 }
                 UpdateDownloadState.downloading = false
                 UpdateDownloadState.done = true
-                if (_binding != null) {
-                    lifecycleScope.launch(Dispatchers.Main) {
-                        updateDownloading = false
-                        refreshUpdateCard()
-                        Toast.makeText(ctx, R.string.upd_ready_toast, Toast.LENGTH_SHORT).show()
-                    }
+                TuneGrabApp.appScope.launch(Dispatchers.Main) {
+                    updateDownloading = false
+                    Toast.makeText(appCtx, R.string.upd_ready_toast, Toast.LENGTH_SHORT).show()
                 }
-            } catch (t: Throwable) {
+            } catch (_: Throwable) {
                 UpdateDownloadState.downloading = false
                 UpdateDownloadState.failed = true
-                if (_binding != null) {
-                    lifecycleScope.launch(Dispatchers.Main) {
-                        updateDownloading = false
-                        refreshUpdateCard()
-                        Toast.makeText(ctx, R.string.upd_err_download, Toast.LENGTH_SHORT).show()
-                    }
+                TuneGrabApp.appScope.launch(Dispatchers.Main) {
+                    updateDownloading = false
+                    Toast.makeText(appCtx, R.string.upd_err_download, Toast.LENGTH_SHORT).show()
                 }
             }
         }
     }
 
-    /** Instala via instalador do SISTEMA (a confirmação final do Android é
-     *  inescapável por design). Sem autorização de fontes desconhecidas,
-     *  manda pro ajuste certo e o toque de novo funciona. */
     private fun installUpdate(info: UpdateChecker.UpdateInfo) {
         val ctx = context ?: return
         if (UpdateInstaller.needsInstallPermission(ctx)) {
             Toast.makeText(ctx, R.string.upd_need_permission, Toast.LENGTH_LONG).show()
             try {
                 ctx.startActivity(UpdateInstaller.unknownSourcesScreen(ctx))
-            } catch (t: Throwable) {
+            } catch (_: Throwable) {
             }
             return
         }
         try {
             ctx.startActivity(UpdateInstaller.installIntent(ctx, info))
-        } catch (t: Throwable) {
+        } catch (_: Throwable) {
             Toast.makeText(ctx, R.string.upd_err_install, Toast.LENGTH_SHORT).show()
         }
     }
