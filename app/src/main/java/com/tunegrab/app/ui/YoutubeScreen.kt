@@ -126,9 +126,10 @@ fun YoutubeScreen(
                         javaScriptCanOpenWindowsAutomatically = true
                     }
 
+                    val web = this
                     CookieManager.getInstance().apply {
                         setAcceptCookie(true)
-                        setAcceptThirdPartyCookies(this@apply, true)
+                        setAcceptThirdPartyCookies(web, true)
                     }
 
                     setBackgroundColor(ContextCompat.getColor(ctx, R.color.background))
