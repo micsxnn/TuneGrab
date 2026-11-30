@@ -1,3 +1,18 @@
+## v0.23.5
+
+### Biblioteca com cara de Android 15
+
+- **A aba Biblioteca foi migrada para Jetpack Compose** com Material 3: filtros por chips com contagem ao vivo, cabeçalho limpo e cards arredondados no tema dourado.
+- **Tudo no lugar**: busca sem acento/caixa em pastas e arquivos, navegação entre pastas reais, criar/renomear/mover/apagar pastas, seleção múltipla por toque longo, menu de opções por faixa e modo "escolher pasta" igual gerenciador de arquivos.
+- **Diálogos em Material 3**: confirmação dupla de exclusão, criação e renomeação de pastas agora usam diálogos nativos do Compose.
+
+### Continua igual
+
+- Início, Busca, YouTube, Downloads, Favoritos e Configurações das versões anteriores continuam com o visual novo.
+- Fila do player, permissões de mídia, SAF/MediaStore e assinatura do APK seguem os mesmos fluxos seguros.
+
+Baixe somente pelo repositório oficial.
+
 ## v0.23.4
 
 ### Início com cara de Android 15
