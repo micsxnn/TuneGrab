@@ -20,8 +20,8 @@ android {
         // app por baixo) vira obrigatório no 15, e o ui/SystemBars.kt aplica
         // o MESMO visual do Android 7 ao 15.
         targetSdk = 35
-        versionCode = 111
-        versionName = "0.24.0"
+        versionCode = 112
+        versionName = "0.25.0"
 
         // ABIs do motor yt-dlp embutido (python + ffmpeg são nativos).
         // x86/x86_64 ficam de fora para o APK não dobrar de tamanho —

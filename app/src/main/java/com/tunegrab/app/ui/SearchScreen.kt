@@ -374,7 +374,7 @@ private fun SearchResultCard(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = GoldTheme.OnBackground,
-                    maxLines = 2,
+                    maxLines = 1, // uma linha, corta com "..." (v0.25.0)
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(4.dp))

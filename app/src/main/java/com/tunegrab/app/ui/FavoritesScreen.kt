@@ -190,7 +190,7 @@ private fun FavoriteCard(
                     fav.title.ifBlank { fav.url },
                     style = MaterialTheme.typography.bodyMedium,
                     color = GoldTheme.OnBackground,
-                    maxLines = 2,
+                    maxLines = 1, // uma linha, corta com "..." (v0.25.0)
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(

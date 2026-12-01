@@ -101,14 +101,21 @@
                 app:tint="#FFFFFF" />
         </FrameLayout>
 
+        <!-- NOME EM UMA LINHA (v0.25.0, pedido do autor): antes quebrava em
+             duas linhas e o nome longo ficava cortado no meio. Agora é linha
+             única andando da direita pra esquerda — a velha marquee do
+             Android, que só funciona com a view 'selected' (o PlayerActivity
+             marca isSelected a cada troca de faixa). -->
         <TextView
             android:id="@+id/tvTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="22dp"
-            android:ellipsize="end"
+            android:ellipsize="marquee"
             android:gravity="center"
-            android:maxLines="2"
+            android:marqueeRepeatLimit="marquee_forever"
+            android:maxLines="1"
+            android:singleLine="true"
             android:textColor="@color/on_background"
             android:textSize="16sp"
             android:textStyle="bold" />

@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +51,8 @@ import com.tunegrab.app.R
 import com.tunegrab.app.download.DownloadBus
 import com.tunegrab.app.download.DownloadService
 import com.tunegrab.app.theme.GoldTheme
+import com.tunegrab.app.ui.media.VideoThumb
+import com.tunegrab.app.ui.media.VideoThumbs
 import com.tunegrab.app.ui.motion.MotionItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -256,6 +259,21 @@ private fun DownloadCard(
         DownloadBus.State.CANCELLED -> context.getString(R.string.dl_state_cancelled)
     }
 
+    // MINIATURA (v0.25.0): quando o vídeo já foi salvo, procura o arquivo
+    // pelo nome e mostra o primeiro quadro. Fora do estado DONE (ou se for
+    // áudio) fica null e o card segue com o ícone de estado.
+    val thumbUri by produceState<Uri?>(null, item.fileName, item.state) {
+        value = if (item.state == DownloadBus.State.DONE) {
+            withContext(Dispatchers.IO) {
+                LibraryFiles.findByFileName(context, item.fileName)
+                    ?.takeIf { it.isVideoKind }
+                    ?.let { VideoThumbs.uriOf(it) }
+            }
+        } else {
+            null
+        }
+    }
+
     Card(
         colors = CardDefaults.cardColors(
             containerColor = GoldTheme.Surface
@@ -266,12 +284,19 @@ private fun DownloadCard(
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painterResource(icon),
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(24.dp)
-                )
+                if (thumbUri != null) {
+                    VideoThumb(
+                        uri = thumbUri,
+                        modifier = Modifier.size(width = 40.dp, height = 24.dp)
+                    )
+                } else {
+                    Icon(
+                        painterResource(icon),
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
                 Column(
                     Modifier
                         .weight(1f)

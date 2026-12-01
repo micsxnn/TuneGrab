@@ -66,6 +66,8 @@ import androidx.compose.ui.unit.sp
 import com.tunegrab.app.FavoritesStore
 import com.tunegrab.app.R
 import com.tunegrab.app.theme.GoldTheme
+import com.tunegrab.app.ui.media.VideoThumb
+import com.tunegrab.app.ui.media.VideoThumbs
 import com.tunegrab.app.ui.motion.MotionItem
 
 /** Linha da lista da Biblioteca. */
@@ -984,12 +986,29 @@ private fun FileRow(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                painterResource(if (entry.isVideoKind) R.drawable.ic_movie else R.drawable.ic_music_note),
-                contentDescription = null,
-                tint = if (entry.isVideoKind) GoldTheme.Secondary else GoldTheme.Primary,
-                modifier = Modifier.size(26.dp)
-            )
+            if (entry.isVideoKind) {
+                // MINIATURA (v0.25.0, pedido do autor): quadro do próprio
+                // vídeo no lugar do ícone — estilo YouTube. Sem quadro (arquivo
+                // estranho, codec não suportado) volta o ícone de filme.
+                VideoThumb(
+                    uri = remember(entry) { VideoThumbs.uriOf(entry) },
+                    modifier = Modifier.size(width = 56.dp, height = 32.dp)
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_movie),
+                        contentDescription = null,
+                        tint = GoldTheme.Secondary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            } else {
+                Icon(
+                    painterResource(R.drawable.ic_music_note),
+                    contentDescription = null,
+                    tint = GoldTheme.Primary,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -1000,7 +1019,7 @@ private fun FileRow(
                     color = GoldTheme.OnBackground,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 2,
+                    maxLines = 1, // nome em uma linha (v0.25.0)
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(2.dp))

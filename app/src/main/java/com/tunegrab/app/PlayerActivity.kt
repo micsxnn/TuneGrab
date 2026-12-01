@@ -214,6 +214,9 @@ class PlayerActivity : AppCompatActivity() {
             ?: emptyList()
         queueIndex = intent.getIntExtra(PlaybackService.EXTRA_QUEUE_INDEX, -1)
         binding.tvTitle.text = title
+        // MARQUEE (v0.25.0): TextView só rola o texto com ellipsize=marquee
+        // quando está 'selected' — sem isso o nome fica parado e cortado.
+        binding.tvTitle.isSelected = true
 
         binding.btnClose.setOnClickListener { closePlayer() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -1281,6 +1284,7 @@ class PlayerActivity : AppCompatActivity() {
 
         if (svc.currentTitle() != binding.tvTitle.text.toString()) {
             binding.tvTitle.text = svc.currentTitle()
+            binding.tvTitle.isSelected = true // marquee volta a andar (v0.25.0)
         }
         val trackUri = svc.currentUri()
         if (trackUri != null) loadCover(trackUri)
