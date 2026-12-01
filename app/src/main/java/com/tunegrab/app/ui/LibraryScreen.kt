@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import com.tunegrab.app.FavoritesStore
 import com.tunegrab.app.R
 import com.tunegrab.app.theme.GoldTheme
+import com.tunegrab.app.ui.motion.MotionItem
 
 /** Linha da lista da Biblioteca. */
 sealed class LibRow {
@@ -450,7 +451,8 @@ fun LibraryScreen(
                 itemsIndexed(
                     items = rows,
                     key = { index, row -> "${row::class.simpleName}_$index" }
-                ) { _, row ->
+                ) { index, row ->
+                    MotionItem(index) {
                     when (row) {
                         is LibRow.Section -> SectionRow(row)
                         is LibRow.Up -> UpRow(row.parentLabel, onClick = onGoUp)
@@ -489,6 +491,7 @@ fun LibraryScreen(
                                 onDelete = { onRequestDeleteFile(row.entry) }
                             )
                         }
+                    }
                     }
                 }
             }

@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -287,11 +287,13 @@ fun SearchScreen(
                     contentPadding = PaddingValues(vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(results, key = { it.videoId }) { item ->
-                        SearchResultCard(
-                            item = item,
-                            onClick = { onDownload(item) }
-                        )
+                    itemsIndexed(results, key = { _, result -> result.videoId }) { index, item ->
+                        MotionItem(index) {
+                            SearchResultCard(
+                                item = item,
+                                onClick = { onDownload(item) }
+                            )
+                        }
                     }
                 }
             }

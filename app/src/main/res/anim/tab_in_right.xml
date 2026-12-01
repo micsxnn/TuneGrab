@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Troca de aba (v0.25.0-beta): a aba nova entra pela DIREITA quando o
+     destino está à direita da atual na barra — o movimento conta a POSIÇÃO,
+     não só o tempo. 12% de deslocamento + fade a 220ms com fast_out_slow_in
+     (o 'emphasized' do M3): dá direção sem parecer troca de página inteira. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/fast_out_slow_in">
+    <alpha
+        android:duration="220"
+        android:fromAlpha="0.0"
+        android:toAlpha="1.0" />
+    <translate
+        android:duration="220"
+        android:fromXDelta="12%"
+        android:toXDelta="0%" />
+</set>

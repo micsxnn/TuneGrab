@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,6 +42,7 @@ import com.tunegrab.app.FavoritesStore
 import com.tunegrab.app.PlayerActivity
 import com.tunegrab.app.R
 import com.tunegrab.app.theme.GoldTheme
+import com.tunegrab.app.ui.motion.MotionItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -98,7 +99,8 @@ fun FavoritesScreen(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(items, key = { it.url }) { fav ->
+                itemsIndexed(items, key = { _, fav -> fav.url }) { index, fav ->
+                    MotionItem(index) {
                     FavoriteCard(
                         fav = fav,
                         onOpen = {
@@ -111,6 +113,7 @@ fun FavoritesScreen(
                             Toast.makeText(context, R.string.fav_removed, Toast.LENGTH_SHORT).show()
                         }
                     )
+                    }
                 }
             }
         }

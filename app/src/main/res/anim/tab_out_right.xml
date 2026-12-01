@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Troca de aba (v0.25.0-beta): a aba que sai escorrega pro lado oposto ao
+     da que entra e desaparece. 8% só — o conteúdo não deve 'fugir', só ceder
+     o lugar. Mesma duração e curva da entrada, para o cruzamento não tremer. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/fast_out_slow_in">
+    <alpha
+        android:duration="220"
+        android:fromAlpha="1.0"
+        android:toAlpha="0.0" />
+    <translate
+        android:duration="220"
+        android:fromXDelta="0%"
+        android:toXDelta="8%" />
+</set>

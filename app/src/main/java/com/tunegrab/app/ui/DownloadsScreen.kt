@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -50,6 +50,7 @@ import com.tunegrab.app.R
 import com.tunegrab.app.download.DownloadBus
 import com.tunegrab.app.download.DownloadService
 import com.tunegrab.app.theme.GoldTheme
+import com.tunegrab.app.ui.motion.MotionItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -141,7 +142,8 @@ fun DownloadsScreen(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(shown, key = { it.fileName }) { item ->
+                itemsIndexed(shown, key = { _, entry -> entry.fileName }) { index, item ->
+                    MotionItem(index) {
                     DownloadCard(
                         item = item,
                         onPause = { sendControl(context, DownloadService.controlIntent(context, DownloadService.ACTION_PAUSE)) },
@@ -157,6 +159,7 @@ fun DownloadsScreen(
                         onDelete = { deleteFinished(context, scope, item) },
                         onCopyError = { copyError(context, item.detail) }
                     )
+                    }
                 }
             }
         }

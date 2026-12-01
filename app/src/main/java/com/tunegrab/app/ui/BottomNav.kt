@@ -1,5 +1,6 @@
 package com.tunegrab.app.ui
 
+import android.view.View
 import android.view.inputmethod.InputMethodManager
 import androidx.appcompat.app.AppCompatActivity
 import com.tunegrab.app.R
@@ -23,6 +24,25 @@ import com.tunegrab.app.R
  * menu_bottom_nav.xml e hoje moram em res/values/ids.xml.
  */
 object BottomNav {
+
+    /**
+     * ORDEM DAS ABAS (v0.24.0): a direção da transição vem daqui.
+     * Ir da Início para Configurações entra pela direita; voltar entra pela
+     * esquerda. Antes disso a troca era sempre o mesmo fade de 140ms em
+     * qualquer sentido — correta e sem informação.
+     */
+    private val order = listOf(
+        R.id.navHome,
+        R.id.navSearch,
+        R.id.navYouTube,
+        R.id.navDownloads,
+        R.id.navFavorites,
+        R.id.navLibrary,
+        R.id.navSettings
+    )
+
+    /** Aba de onde viemos — a montagem inicial (sem direção) fica em NO_ID. */
+    private var lastItemId = View.NO_ID
 
     fun setup(activity: AppCompatActivity, nav: ExpandingNavBar, containerId: Int, defaultItemId: Int) {
         nav.addTab(R.id.navHome, R.drawable.ic_nav_home, R.string.nav_home)
@@ -76,12 +96,30 @@ object BottomNav {
             R.id.navSettings -> SettingsFragment()
             else -> return
         }
+        // TRANSIÇÃO COM DIREÇÃO (v0.24.0): o destino está à direita ou à
+        // esquerda da aba atual? A resposta escolhe o par entrada/saída — a
+        // tela nova sempre vem do lado para onde o dedo 'andaria' na barra.
+        // Montagem inicial (sem aba anterior) cai no fade curto de sempre.
+        val fromIndex = order.indexOf(lastItemId)
+        val toIndex = order.indexOf(itemId)
+        val forward = fromIndex < 0 || toIndex < 0 || toIndex > fromIndex
+        val enter = when {
+            fromIndex < 0 -> R.anim.fade_in
+            forward -> R.anim.tab_in_right
+            else -> R.anim.tab_in_left
+        }
+        val exit = when {
+            fromIndex < 0 -> R.anim.fade_out
+            forward -> R.anim.tab_out_left
+            else -> R.anim.tab_out_right
+        }
+
         fm.beginTransaction()
             .setReorderingAllowed(true)
-            // FADE RÁPIDO entre abas (v0.19.2): 140ms de cruzamento — só pra
-            // não ficar seco, sem atrapalhar quem troca de aba em sequência
-            .setCustomAnimations(R.anim.fade_in, R.anim.fade_out)
+            .setCustomAnimations(enter, exit)
             .replace(containerId, fragment, tag)
             .commit()
+
+        lastItemId = itemId
     }
 }
