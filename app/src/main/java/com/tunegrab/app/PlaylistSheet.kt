@@ -8,6 +8,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.tunegrab.app.databinding.SheetPlaylistBinding
+import com.tunegrab.app.ui.motion.staggerChildren
 import com.tunegrab.app.yt.YtExtractor
 
 /**
@@ -62,6 +63,14 @@ class PlaylistSheet(
         dialog.setCanceledOnTouchOutside(true)
         dialog.setContentView(binding.root)
         dialog.show()
+
+        // CHIPS EM CASCATA (v0.24.0): as opções de formato e qualidade
+        // chegam uma depois da outra, 28ms entre elas — o sheet deixa de
+        // aparecer 'pronto' e passa a se montar na frente do dedo.
+        binding.root.post {
+            binding.sheetFormatGroup.staggerChildren()
+            binding.sheetQualityGroup.staggerChildren()
+        }
     }
 
     // ---------- confirmação ----------

@@ -43,6 +43,22 @@
         <item name="textAppearanceLabelSmall">@style/TextAppearance.TuneGrab.LabelSmall</item>
     </style>
 
+    <!-- MOVIMENTO DO PLAYER (v0.24.0): a tela do player sobe de baixo e
+         desce ao fechar. Declarativo de propósito: vale para TODO caminho
+         que abre o player (Início, Busca, Downloads, Favoritos, Biblioteca,
+         notificação, fila) sem repetir overridePendingTransition em cada
+         Intent — e sem risco de esquecer um deles. -->
+    <style name="Theme.TuneGrab.Player" parent="Theme.TuneGrab">
+        <item name="android:windowAnimationStyle">@style/Animation.TuneGrab.Player</item>
+    </style>
+
+    <style name="Animation.TuneGrab.Player" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/player_in</item>
+        <item name="android:activityOpenExitAnimation">@anim/fade_out</item>
+        <item name="android:activityCloseEnterAnimation">@anim/fade_in</item>
+        <item name="android:activityCloseExitAnimation">@anim/player_out</item>
+    </style>
+
     <!-- Splash (v0.15.0): fundo já no tom do app para o cold start não piscar
          branco antes do loader aparecer -->
     <style name="Theme.TuneGrab.Splash">

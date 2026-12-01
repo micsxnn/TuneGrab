@@ -44,6 +44,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.tunegrab.app.databinding.ActivityPlayerBinding
+import com.tunegrab.app.ui.motion.pressFeedback
+import com.tunegrab.app.ui.motion.staggerIn
 import com.tunegrab.app.playback.PlaybackService
 import com.tunegrab.app.ui.SystemBars
 import com.tunegrab.app.yt.DownloaderImpl
@@ -255,6 +257,30 @@ class PlayerActivity : AppCompatActivity() {
         if (isVideo) {
             pipToggleHook = { togglePipPlayback() }
         }
+
+        playIntro()
+    }
+
+    /**
+     * ENTRADA COM MOVIMENTO (v0.24.0): o player abre com a tela subindo
+     * (transição declarada no tema) e o conteúdo chegando em cascata —
+     * arte, título, barra e transporte, 28ms entre cada um.
+     *
+     * No modo vídeo não há cascata: o vídeo é a tela inteira e só os botões
+     * flutuantes ganham o afundamento do toque.
+     */
+    private fun playIntro() {
+        if (!isVideo) {
+            binding.artCard.staggerIn(0)
+            binding.tvTitle.staggerIn(1)
+            binding.seekBar.staggerIn(2)
+            binding.btnPrev.staggerIn(3)
+            binding.btnPlay.staggerIn(4)
+            binding.btnNext.staggerIn(5)
+        }
+        // O botão de fechar e o transporte afundam no dedo como qualquer card
+        listOf(binding.btnClose, binding.btnPlay, binding.btnPrev, binding.btnNext)
+            .forEach { it.pressFeedback() }
     }
 
     /**

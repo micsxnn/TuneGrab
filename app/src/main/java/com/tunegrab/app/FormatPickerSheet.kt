@@ -8,6 +8,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.tunegrab.app.databinding.SheetFormatPickerBinding
+import com.tunegrab.app.ui.motion.staggerChildren
 import com.tunegrab.app.yt.YtExtractor
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.stream.AudioStream
@@ -173,6 +174,13 @@ class FormatPickerSheet(
 
         dialog.setContentView(binding.root)
         dialog.show()
+
+        // CHIPS EM CASCATA (v0.24.0): mesmo ritmo do sheet de playlist —
+        // formato e qualidade entram um depois do outro, 28ms entre eles.
+        binding.root.post {
+            binding.sheetFormatGroup.staggerChildren()
+            binding.sheetQualityGroup.staggerChildren()
+        }
     }
 
     // ---------- chips de formato ----------

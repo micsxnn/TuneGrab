@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SAÍDA DO PLAYER (v0.24.0): desce 8% e some — mais curta que a entrada
+     (220ms), porque fechar não precisa de cerimônia. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/accelerate_cubic">
+    <translate android:fromYDelta="0%" android:toYDelta="8%" android:duration="220" />
+    <alpha android:fromAlpha="1" android:toAlpha="0" android:duration="220" />
+</set>

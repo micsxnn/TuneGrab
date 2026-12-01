@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ENTRADA DO PLAYER (v0.24.0): a tela sobe 12% e aparece — o suficiente
+     para o olho entender 'isso veio daqui de baixo', sem o arrasto pesado de
+     um slide de tela cheia em cima do vídeo. 320ms, desacelerando no fim. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/decelerate_cubic">
+    <translate android:fromYDelta="12%" android:toYDelta="0%" android:duration="320" />
+    <alpha android:fromAlpha="0" android:toAlpha="1" android:duration="320" />
+</set>

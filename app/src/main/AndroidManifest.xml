@@ -114,7 +114,7 @@
             android:exported="false"
             android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
-            android:theme="@style/Theme.TuneGrab" />
+            android:theme="@style/Theme.TuneGrab.Player" />
 
         <!-- GERADOR DE LETRA (v0.22.7): tela da letra da faixa tocando —
              só interface, o som continua no PlaybackService (mesma religião
