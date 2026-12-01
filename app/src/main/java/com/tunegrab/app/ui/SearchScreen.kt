@@ -64,6 +64,7 @@ import com.tunegrab.app.search.ProcessedSearchResult
 import com.tunegrab.app.search.SearchViewModel
 import com.tunegrab.app.search.formatDuration
 import com.tunegrab.app.theme.GoldTheme
+import com.tunegrab.app.ui.motion.MotionItem
 
 /**
  * Aba de Busca em Compose Material 3: pesquisa no YouTube via
